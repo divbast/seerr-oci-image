@@ -194,6 +194,10 @@ func link(t *testing.T, target, path string) {
 	}
 }
 
+// elf is how every ELF file starts: its magic, then a 64-bit,
+// little-endian, version 1 header.
+const elf = "\x7fELF\x02\x01\x01\x00"
+
 // nativeApp writes a tree as the native stage leaves /app: the three
 // modules built, each package's sources beside them, pnpm's links from
 // node_modules and from Turbopack's .next/node_modules into the store,
@@ -202,14 +206,18 @@ func nativeApp(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, f := range []string{
-		bcryptDir + "/binding.gyp", bcryptMod,
-		sqliteDir + "/binding.gyp", sqliteDir + "/lib/sqlite3.js", sqliteMod,
-		sharpDir + "/src/binding.gyp", sharpDir + "/dist/sharp.cjs", sharpMod,
+		bcryptDir + "/binding.gyp",
+		sqliteDir + "/binding.gyp", sqliteDir + "/lib/sqlite3.js",
+		sharpDir + "/src/binding.gyp", sharpDir + "/dist/sharp.cjs",
 		"node_modules/.pnpm/@img+colour@1.1.0/node_modules/@img/colour/package.json",
 		"node_modules/.pnpm/axios@1.21.0/node_modules/axios/package.json",
 		"dist/index.js",
+		"public/logo_full.png",
 	} {
 		write(t, under(dir, f), "")
+	}
+	for _, f := range []string{bcryptMod, sqliteMod, sharpMod} {
+		write(t, under(dir, f), elf)
 	}
 	link(t, ".pnpm/bcrypt@6.0.0/node_modules/bcrypt", filepath.Join(dir, "node_modules", "bcrypt"))
 	link(t, ".pnpm/sharp@0.35.5_@types+node@22.19.0/node_modules/sharp", filepath.Join(dir, "node_modules", "sharp"))
@@ -254,15 +262,30 @@ func TestCheckNativeRefusesPrebuild(t *testing.T) {
 }
 
 // TestCheckNativeFails checks each other thing the native stage must not
-// leave fails, naming it. Each case writes the file at add, links link[1]
+// leave fails, naming it. Each case writes data to the file at add, links link[1]
 // to link[0], or deletes remove, each a path under the tree.
 func TestCheckNativeFails(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		add, remove string
-		link        [2]string
-		want        string
+		add, data, remove string
+		link              [2]string
+		want              string
 	}{
+		"an ELF executable": {
+			add:  "node_modules/.pnpm/esbuild@0.25.0/node_modules/esbuild/bin/esbuild",
+			data: elf,
+			want: "an ELF file not built here: node_modules/.pnpm/esbuild@0.25.0/node_modules/esbuild/bin/esbuild",
+		},
+		"an ELF shared library": {
+			add:  "node_modules/.pnpm/x@1.0.0/node_modules/x/lib/libx.so.1",
+			data: elf,
+			want: "an ELF file not built here: node_modules/.pnpm/x@1.0.0/node_modules/x/lib/libx.so.1",
+		},
+		"an ELF file outside node_modules": {
+			add:  "public/tool",
+			data: elf,
+			want: "an ELF file not built here: public/tool",
+		},
 		"another package's module": {
 			add:  "node_modules/.pnpm/x@1.0.0/node_modules/x/x.node",
 			want: "a native module not built here: node_modules/.pnpm/x@1.0.0/node_modules/x/x.node",
@@ -290,6 +313,14 @@ func TestCheckNativeFails(t *testing.T) {
 			add:  bcryptDir + "/build/Release/obj.target/bcrypt_lib/src/bcrypt.o",
 			want: "left by the build: " + bcryptDir + "/build/Release/obj.target",
 		},
+		"node-gyp's output for node-addon-api": {
+			add:  sharpDir + "/src/node-addon-api@8.5.0/node_modules/node-addon-api/nothing.o",
+			want: "left by the build: " + sharpDir + "/src/node-addon-api@8.5.0",
+		},
+		"node-gyp's stamp for node-addon-api": {
+			add:  bcryptDir + "/node-addon-api@8.5.0/node_modules/node-addon-api/node_addon_api_except.stamp",
+			want: "left by the build: " + bcryptDir + "/node-addon-api@8.5.0",
+		},
 		"node-gyp's Makefile": {
 			add:  sharpDir + "/src/build/Makefile",
 			want: "left by the build: " + sharpDir + "/src/build/Makefile",
@@ -307,7 +338,7 @@ func TestCheckNativeFails(t *testing.T) {
 			t.Parallel()
 			dir := nativeApp(t)
 			if c.add != "" {
-				write(t, under(dir, c.add), "")
+				write(t, under(dir, c.add), c.data)
 			}
 			if c.link[1] != "" {
 				link(t, c.link[0], under(dir, c.link[1]))
@@ -404,32 +435,56 @@ func TestCheckLinksDangling(t *testing.T) {
 	}
 }
 
-// sharpModule writes a stand-in for sharp's module, for the stub readelf
-// and nm in testdata/stubs: a file naming a directory of their answers,
-// testdata/sharp's with edit applied to each, and returns its path.
-func sharpModule(t *testing.T, edit func(readelf, nm string) (string, string)) string {
+// answers is what the stub readelf and nm in testdata/stubs answer for
+// one library: readelf -d, nm -D --defined-only and nm -D
+// --undefined-only. An empty one is an answer they do not have.
+type answers struct {
+	readelf, defined, undefined string
+}
+
+// standIn writes a stand-in for the library testdata/<name> holds the
+// answers of, with edit applied to them, for the stubs: a file, called
+// file, naming a directory of the answers. It returns its path.
+func standIn(t *testing.T, name, file string, edit func(*answers)) string {
 	t.Helper()
-	read := func(name string) string {
-		data, err := os.ReadFile(filepath.Join("testdata", "sharp", name)) //nolint:gosec // G304: the test's own testdata
-		if err != nil {
+	read := func(answer string) string {
+		data, err := os.ReadFile(filepath.Join("testdata", name, answer)) //nolint:gosec // G304: the test's own testdata
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			t.Fatal(err)
 		}
 		return string(data)
 	}
-	readelf, nm := edit(read("readelf-d.txt"), read("nm-D.txt"))
-	answers := t.TempDir()
-	if readelf != "" {
-		write(t, filepath.Join(answers, "readelf-d.txt"), readelf)
+	a := answers{read("readelf-d.txt"), read("nm-D.txt"), read("nm-U.txt")}
+	edit(&a)
+	dir := t.TempDir()
+	for answer, text := range map[string]string{"readelf-d.txt": a.readelf, "nm-D.txt": a.defined, "nm-U.txt": a.undefined} {
+		if text != "" {
+			write(t, filepath.Join(dir, answer), text)
+		}
 	}
-	if nm != "" {
-		write(t, filepath.Join(answers, "nm-D.txt"), nm)
-	}
-	path := filepath.Join(t.TempDir(), "sharp-linux-arm64-0.35.5.node")
-	write(t, path, answers)
+	path := filepath.Join(t.TempDir(), file)
+	write(t, path, dir)
 	return path
 }
 
-// checkSharpLinks runs ./check-sharp-links.sh on module, with the stubs
+// unchanged leaves a library's answers as recorded.
+func unchanged(*answers) {}
+
+// sharpModule is a stand-in for sharp's module as the native stage built
+// it, with edit applied.
+func sharpModule(t *testing.T, edit func(*answers)) string {
+	t.Helper()
+	return standIn(t, "sharp", "sharp-linux-arm64-0.35.5.node", edit)
+}
+
+// libvipsCpp is a stand-in for the carrier's libvips-cpp.so.42, with edit
+// applied.
+func libvipsCpp(t *testing.T, edit func(*answers)) string {
+	t.Helper()
+	return standIn(t, "libvips-cpp", "libvips-cpp.so.42", edit)
+}
+
+// checkSharpLinks runs ./check-sharp-links.sh with args, with the stubs
 // in testdata/stubs found as readelf and nm before the host's own tools.
 func checkSharpLinks(t *testing.T, args ...string) result {
 	t.Helper()
@@ -450,72 +505,100 @@ func needed(lib string) string {
 }
 
 // TestCheckSharpLinksPasses checks the module as the native stage built
-// it passes.
+// it, beside the carrier's libvips-cpp.so.42, passes.
 func TestCheckSharpLinksPasses(t *testing.T) {
 	t.Parallel()
-	r := checkSharpLinks(t, sharpModule(t, func(readelf, nm string) (string, string) { return readelf, nm }))
+	r := checkSharpLinks(t, sharpModule(t, unchanged), libvipsCpp(t, unchanged))
 	if r.code != 0 {
 		t.Fatalf("exit %d, want 0; stderr:\n%s", r.code, r.stderr)
 	}
-	if !strings.Contains(r.stdout, "libvips-cpp.so.42 libvips.so.42 libstdc++.so.6 libgcc_s.so.1 libc.so.6") {
-		t.Errorf("stdout:\n%s", r.stdout)
+	for _, want := range []string{
+		"libvips-cpp.so.42 libvips.so.42 libstdc++.so.6 libgcc_s.so.1 libc.so.6",
+		"takes 7 GLib functions from outside itself",
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("stdout does not say %q:\n%s", want, r.stdout)
+		}
 	}
 }
 
 // TestCheckSharpLinks checks a module that would bring a GLib of its own,
-// by linking one or by defining GLib's functions itself, fails, as one
-// that would not find the carrier's libvips does.
+// by linking one, by defining GLib's functions itself, or by holding one
+// hidden so it takes none from outside, fails, as one that would not find
+// the carrier's libvips does, and as a libvips-cpp.so.42 that defines
+// GLib's functions does.
 func TestCheckSharpLinks(t *testing.T) {
 	t.Parallel()
 	libvips := needed("libvips.so.42")
 	for name, c := range map[string]struct {
-		edit func(readelf, nm string) (string, string)
-		want string
+		module, cpp func(*answers)
+		want        string
 	}{
 		"needs libglib-2.0.so.0": {
-			func(readelf, nm string) (string, string) {
-				return strings.Replace(readelf, libvips, libvips+needed("libglib-2.0.so.0"), 1), nm
+			module: func(a *answers) {
+				a.readelf = strings.Replace(a.readelf, libvips, libvips+needed("libglib-2.0.so.0"), 1)
 			},
-			"needs libglib-2.0.so.0",
+			want: "needs libglib-2.0.so.0",
 		},
 		"defines g_type_register_static": {
-			func(readelf, nm string) (string, string) {
-				return readelf, nm + "00000000000a1b20 T g_type_register_static\n"
-			},
-			"defines GLib's g_type_register_static",
+			module: func(a *answers) { a.defined += "00000000000a1b20 T g_type_register_static\n" },
+			want:   "defines GLib's g_type_register_static",
 		},
 		"defines another GLib function": {
-			func(readelf, nm string) (string, string) {
-				return readelf, nm + "00000000000a1c40 T g_object_unref\n"
+			module: func(a *answers) { a.defined += "00000000000a1c40 T g_object_unref\n" },
+			want:   "defines GLib's g_object_unref",
+		},
+		"takes no GLib function from outside": {
+			module: func(a *answers) {
+				var kept []string
+				for line := range strings.Lines(a.undefined) {
+					if !strings.Contains(line, " U g_") {
+						kept = append(kept, line)
+					}
+				}
+				a.undefined = strings.Join(kept, "")
 			},
-			"defines GLib's g_object_unref",
+			want: "takes no GLib function from outside itself",
+		},
+		"libvips-cpp defines g_type_register_static": {
+			cpp:  func(a *answers) { a.defined += "0000000000051d00 T g_type_register_static\n" },
+			want: "libvips-cpp.so.42 defines GLib's g_type_register_static",
 		},
 		"does not need libvips.so.42": {
-			func(readelf, nm string) (string, string) {
-				return strings.Replace(readelf, libvips, "", 1), nm
-			},
-			"does not need libvips.so.42",
+			module: func(a *answers) { a.readelf = strings.Replace(a.readelf, libvips, "", 1) },
+			want:   "does not need libvips.so.42",
 		},
 		"another runpath": {
-			func(readelf, nm string) (string, string) {
-				return strings.Replace(readelf, "[/usr/local/lib/libvips]", "[/opt/libvips/lib]", 1), nm
+			module: func(a *answers) {
+				a.readelf = strings.Replace(a.readelf, "[/usr/local/lib/libvips]", "[/opt/libvips/lib]", 1)
 			},
-			`its RUNPATH is "/opt/libvips/lib"`,
+			want: `its RUNPATH is "/opt/libvips/lib"`,
 		},
 		"an RPATH": {
-			func(readelf, nm string) (string, string) {
-				return strings.Replace(readelf, "(RUNPATH)            Library runpath", "(RPATH)              Library rpath", 1), nm
+			module: func(a *answers) {
+				a.readelf = strings.Replace(a.readelf, "(RUNPATH)            Library runpath", "(RPATH)              Library rpath", 1)
 			},
-			"has an RPATH",
+			want: "has an RPATH",
 		},
-		"not ELF": {
-			func(string, string) (string, string) { return "", "" },
-			"readelf cannot read",
+		"module not ELF": {
+			module: func(a *answers) { *a = answers{} },
+			want:   "readelf cannot read",
+		},
+		"libvips-cpp not ELF": {
+			cpp:  func(a *answers) { *a = answers{} },
+			want: "nm cannot read",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := checkSharpLinks(t, sharpModule(t, c.edit))
+			module, cpp := c.module, c.cpp
+			if module == nil {
+				module = unchanged
+			}
+			if cpp == nil {
+				cpp = unchanged
+			}
+			r := checkSharpLinks(t, sharpModule(t, module), libvipsCpp(t, cpp))
 			if r.code != 1 {
 				t.Errorf("exit %d, want 1; stdout:\n%s", r.code, r.stdout)
 			}
@@ -524,8 +607,8 @@ func TestCheckSharpLinks(t *testing.T) {
 			}
 		})
 	}
-	if r := checkSharpLinks(t); r.code != 2 {
-		t.Errorf("no argument: exit %d, want 2", r.code)
+	if r := checkSharpLinks(t, sharpModule(t, unchanged)); r.code != 2 {
+		t.Errorf("one argument: exit %d, want 2", r.code)
 	}
 }
 

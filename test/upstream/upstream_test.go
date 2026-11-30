@@ -3,8 +3,9 @@
 
 // Package upstream checks, at lint time, what the Containerfile assumes of
 // the Seerr commit it pins: the Node its package.json admits, the pnpm its
-// packageManager names, and the packages whose install scripts pnpm runs,
-// which the build runs none of. Each file is read from GitHub at the
+// packageManager names, the packages whose install scripts pnpm runs,
+// which the build runs none of, and the paths upstream's .dockerignore
+// keeps out of its image, which the native stage drops. Each file is read from GitHub at the
 // pinned commit, which a commit hash fixes, so a bump of SEERR_COMMIT
 // changes the Containerfile, and the next lint run reads the new commit's
 // files.

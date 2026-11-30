@@ -81,12 +81,17 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
 # release packageManager names when that is not itself, checked against
 # nothing this file pins. With that off, pnpm would run on as itself and
 # say nothing, so the strict version check makes a packageManager that is
-# not PNPM_VERSION fail instead.
+# not PNPM_VERSION fail instead. pnpm 10 reads those two settings; pnpm 11
+# replaced both with pmOnFail, which it reads from pnpm_config_ variables
+# and not npm_config_ ones, and whose error is the same refusal. Each
+# ignores the other's, so all three are set, and build/containerfile_test.go
+# fails unless the pinned major's own are.
 ENV NEXT_TELEMETRY_DISABLED=1 \
     CYPRESS_INSTALL_BINARY=0 \
     NEXT_DISABLE_SWC_WASM=1 \
     npm_config_manage_package_manager_versions=false \
-    npm_config_package_manager_strict_version=true
+    npm_config_package_manager_strict_version=true \
+    pnpm_config_pm_on_fail=error
 
 # Seerr's tree, at the path it has in the runtime: the commit fetched by
 # its hash, which git checks, and the tag asked for separately, peeled, so
@@ -188,13 +193,18 @@ RUN --network=none COMMIT_TAG="${SEERR_COMMIT}" node /opt/pnpm/bin/pnpm.cjs buil
 #     its global-libvips build (SHARP_FORCE_GLOBAL_LIBVIPS), which reads
 #     the carrier's vips-cpp.pc and glib-2.0.pc, with RUNPATH
 #     /usr/local/lib/libvips, where the runtime holds the carrier's /lib.
+#     PKG_CONFIG_LIBDIR makes the carrier's the only directory pkg-config
+#     reads, but sharp's binding.gyp puts pkg-config's own built-in
+#     directories ahead of it: so the build first fails if any of those
+#     holds a .pc of the carrier's names, which would be read instead.
 #     It goes where sharp's loader looks first,
 #     src/build/Release/sharp-<platform>-<version>.node, and every
 #     @img/sharp-* package, sharp's prebuilt modules and libvips, is
 #     deleted. build/check-libvips-version.sh first fails a sharp that
 #     needs a newer libvips than the carrier's. The carrier, whole, stays
 #     at /opt/libvips, for the runtime to copy its /lib from. Of each
-#     build directory only the module is kept.
+#     build directory only the module is kept, and what node-gyp writes
+#     of node-addon-api outside it, under the package, is deleted.
 FROM build AS native
 COPY --from=ghcr.io/divbast/libvips:seerr@sha256:b463cce9af131cc087397efb4c974b6482e113e6030f3f4da027bed5baa58369 / /opt/libvips/
 COPY build/check-libvips-version.sh /usr/local/bin/check-libvips-version
@@ -208,21 +218,28 @@ RUN --network=none gyp=(node /app/node_modules/node-gyp/bin/node-gyp.js rebuild 
         rm -rf "${1}"; \
         install -d "${1}/Release"; \
         mv "/tmp/${2}" "${1}/Release/${2}"; \
+        find "${3}" -mindepth 1 -maxdepth 2 -type d -name 'node-addon-api@*' -prune -exec rm -rf {} +; \
     }; \
     bcrypt=$(realpath node_modules/bcrypt); \
     sqlite3=$(realpath node_modules/sqlite3); \
     sharp=$(realpath node_modules/sharp); \
     check-libvips-version "${sharp}/package.json" /opt/libvips/lib/pkgconfig/vips.pc; \
     "${gyp[@]}" --directory="${bcrypt}"; \
-    keep "${bcrypt}/build" bcrypt_lib.node; \
+    keep "${bcrypt}/build" bcrypt_lib.node "${bcrypt}"; \
     rm -rf "${bcrypt}/prebuilds"; \
     "${gyp[@]}" --directory="${sqlite3}" --sqlite=/usr; \
-    keep "${sqlite3}/build" node_sqlite3.node; \
+    keep "${sqlite3}/build" node_sqlite3.node "${sqlite3}"; \
     rm -rf "${sqlite3}/deps"; \
-    PKG_CONFIG_PATH=/opt/libvips/lib/pkgconfig SHARP_FORCE_GLOBAL_LIBVIPS=1 \
+    for pc in vips vips-cpp glib-2.0; do \
+        if pkg-config --exists "${pc}"; then \
+            echo "ERROR: the toolchain has a ${pc}.pc of its own, which sharp's build would read ahead of the carrier's" >&2; \
+            exit 1; \
+        fi; \
+    done; \
+    PKG_CONFIG_LIBDIR=/opt/libvips/lib/pkgconfig SHARP_FORCE_GLOBAL_LIBVIPS=1 \
         LDFLAGS=-Wl,-rpath,/usr/local/lib/libvips "${gyp[@]}" --directory="${sharp}/src"; \
     module=$(basename "${sharp}"/src/build/Release/sharp-*.node); \
-    keep "${sharp}/src/build" "${module}"
+    keep "${sharp}/src/build" "${module}" "${sharp}"
 
 # The runtime tree, pruned as upstream's image prunes it, with no network:
 #   - pnpm prune --prod drops the development dependencies the build
@@ -233,6 +250,12 @@ RUN --network=none gyp=(node /app/node_modules/node-gyp/bin/node-gyp.js rebuild 
 #     @heroicons Seerr never imports; every source map, in node_modules
 #     and in .next; .next/cache, the build's own; src and server, the
 #     sources dist and .next were built from;
+#   - what upstream's .dockerignore keeps out of its image, none of
+#     which Seerr reads: its docs, charts, Cypress tests, Markdown,
+#     editor, git and lint settings, two unused images in public/, and
+#     config/'s placeholders. Three of its lines name what this build
+#     makes, node_modules, .next and dist, and those stay; so does
+#     LICENSE. test/upstream fails when the file changes;
 #   - the musl builds, which pnpm installs beside the glibc ones;
 #   - and the @img/sharp-* packages.
 # A package deleted from pnpm's store leaves its links behind, so each
@@ -241,8 +264,9 @@ RUN --network=none gyp=(node /app/node_modules/node-gyp/bin/node-gyp.js rebuild 
 # native code but the three modules built above, and
 # build/check-sharp-links.sh fails a sharp that would bring a GLib of its
 # own. Last, each module runs: sharp, through its RUNPATH, reports the
-# carrier's libvips, bcrypt hashes and checks a password, and sqlite3
-# reports DHI's SQLite.
+# carrier's libvips and makes a WebP of a PNG, the first transform, which
+# a second GLib would break; bcrypt hashes and checks a password; and
+# sqlite3 reports DHI's SQLite.
 RUN --network=none npm_config_offline=true npm_config_store_dir=/pnpm/store \
         node /opt/pnpm/bin/pnpm.cjs prune --prod --ignore-scripts; \
     removed=(); \
@@ -274,15 +298,26 @@ RUN --network=none npm_config_offline=true npm_config_store_dir=/pnpm/store \
         -prune -exec rm -rf {} +; \
     find node_modules .next -type f -name '*.map' -delete; \
     rm -rf .next/cache src server; \
+    rm -rf .dockerignore .editorconfig .eslintrc.js .gitconfig .github .gitignore .husky \
+        .pnpm-store .prettierignore .vscode charts compose.yaml cypress docs gen-docs \
+        stylelint.config.js Dockerfile* public/os_logo_filled.png public/preview.jpg \
+        config/db/* config/logs/* config/*.json; \
+    find . \( -path ./node_modules -o -path ./.next -o -path ./dist \) -prune \
+        -o \( -name '*.md' -o -name .gitkeep -o -name .vscode \) -prune -exec rm -rf {} +; \
     check-links /app; \
     check-native /app; \
     module=$(echo node_modules/sharp/src/build/Release/sharp-*.node); \
-    check-sharp-links "${module}"; \
+    check-sharp-links "${module}" /opt/libvips/lib/libvips-cpp.so.42; \
     ln -s /opt/libvips/lib /usr/local/lib/libvips; \
     vips=$(node -p "require('sharp').versions.vips"); \
-    carrier=$(PKG_CONFIG_PATH=/opt/libvips/lib/pkgconfig pkg-config --modversion vips); \
+    carrier=$(PKG_CONFIG_LIBDIR=/opt/libvips/lib/pkgconfig pkg-config --modversion vips); \
     if [[ "${vips}" != "${carrier}" ]]; then \
         echo "ERROR: sharp loads libvips ${vips}, not the carrier's ${carrier}" >&2; \
+        exit 1; \
+    fi; \
+    webp=$(node -e "const sharp = require('sharp'); sharp({ create: { width: 8, height: 8, channels: 3, background: '#d00' } }).png().toBuffer().then((png) => sharp(png).resize(4).webp().toBuffer()).then((webp) => sharp(webp).metadata()).then((m) => console.log(m.format + ' ' + m.width + 'x' + m.height));"); \
+    if [[ "${webp}" != "webp 4x4" ]]; then \
+        echo "ERROR: sharp made no 4x4 WebP of a PNG, but \"${webp}\"" >&2; \
         exit 1; \
     fi; \
     node -e "const b = require('bcrypt'); const h = b.hashSync('x', 4); if (!b.compareSync('x', h) || b.compareSync('y', h)) { process.exit(1); }"; \
@@ -293,7 +328,7 @@ RUN --network=none npm_config_offline=true npm_config_store_dir=/pnpm/store \
         exit 1; \
     fi; \
     rm /usr/local/lib/libvips; \
-    echo "native: sharp with libvips ${vips}, bcrypt, and sqlite3 with SQLite ${sqlite}"
+    echo "native: sharp with libvips ${vips}, PNG to WebP, bcrypt, and sqlite3 with SQLite ${sqlite}"
 
 # The image's own command: PID 1 around Seerr's Node, and the
 # HEALTHCHECK's probe. Static, on the standard library alone, from Docker

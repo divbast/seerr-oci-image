@@ -11,11 +11,14 @@
 # src/build/Release/sharp-<platform>-<version>.node, all in pnpm's store
 # under node_modules/.pnpm. It lists, each on its own ERROR line:
 #   - any other .node file, a prebuilt one included;
+#   - any other ELF file, whatever its name: a program or a shared library
+#     a package brings prebuilt;
 #   - any prebuilds directory, where bcrypt keeps its prebuilt modules;
 #   - any @img/sharp-* package, or a link to one: sharp's prebuilt modules
 #     and libvips;
 #   - anything else in the three build directories, which node-gyp leaves:
-#     object files, Makefiles, config.gypi;
+#     object files, Makefiles, config.gypi; and the directories it writes
+#     a dependency's objects to, under the package itself;
 #   - sqlite3's deps directory, its bundled SQLite, since it is built
 #     against the system's;
 #   - a binding.gyp in any other package: native sources nothing builds,
@@ -90,7 +93,34 @@ for i in "${!names[@]}"; do
 	while IFS= read -r path; do
 		[[ -z "${path}" ]] || fail "left by the build: ${path#"${app}"/}"
 	done <<<"${paths}"
+	# node-gyp writes what it builds of a dependency, node-addon-api's
+	# objects and stamps, under the package, in a directory named for the
+	# dependency's place in the store, <name>@<version>.
+	[[ "${rel}" =~ ^(node_modules/\.pnpm/[^/]+/node_modules/[^/]+)/ ]]
+	package="${app}/${BASH_REMATCH[1]}"
+	paths=$(find "${package}" -mindepth 1 -maxdepth 2 -type d -name '*@*' -print -prune)
+	while IFS= read -r path; do
+		[[ -z "${path}" ]] || fail "left by the build: ${path#"${app}"/}"
+	done <<<"${paths}"
 done
+
+# Every file that starts with ELF's magic, read by bash itself, so the
+# whole tree costs no process per file. Files shorter than the magic are
+# not ELF.
+paths=$(list "${app}" -type f -size +3c)
+magic=$'\x7fELF'
+while IFS= read -r path; do
+	[[ -n "${path}" ]] || continue
+	if [[ ! -r "${path}" ]]; then
+		fail "cannot read ${path#"${app}"/}"
+		continue
+	fi
+	head=
+	IFS= read -r -N 4 head <"${path}" || true
+	[[ "${head}" == "${magic}" ]] || continue
+	rel=${path#"${app}"/}
+	[[ " ${found[*]-} " == *" ${rel} "* ]] || fail "an ELF file not built here: ${rel}"
+done <<<"${paths}"
 
 paths=$(list "${app}" -name prebuilds -prune)
 while IFS= read -r path; do
