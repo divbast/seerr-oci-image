@@ -158,15 +158,22 @@ func TestCommittagMissingFiles(t *testing.T) {
 	if r := checkCommittag(t, dir); r.code != 1 || !strings.Contains(r.stderr, "is not a directory") {
 		t.Errorf("no .next/server: exit %d, stderr:\n%s", r.code, r.stderr)
 	}
-	// A chunk grep cannot read fails, though another chunk matched.
-	dir = app(t, committag(commit), chunk(commit), chunk(commit))
-	write(t, filepath.Join(dir, ".next", "static", "chunks", "unread.js"), chunk(commit))
-	if err := os.Chmod(filepath.Join(dir, ".next", "static", "chunks", "unread.js"), 0); err != nil {
-		t.Fatal(err)
-	}
-	if r := checkCommittag(t, dir); r.code != 1 || !strings.Contains(r.stderr, "grep could not read every file in") {
-		t.Errorf("an unreadable chunk: exit %d, stderr:\n%s", r.code, r.stderr)
-	}
+	// A chunk grep cannot read fails, though another chunk matched. Root
+	// reads a file of mode 0 all the same, so the case needs another user.
+	t.Run("an unreadable chunk", func(t *testing.T) {
+		t.Parallel()
+		if os.Geteuid() == 0 {
+			t.Skip("root reads a file of mode 0, so no chunk can be made unreadable")
+		}
+		dir := app(t, committag(commit), chunk(commit), chunk(commit))
+		write(t, filepath.Join(dir, ".next", "static", "chunks", "unread.js"), chunk(commit))
+		if err := os.Chmod(filepath.Join(dir, ".next", "static", "chunks", "unread.js"), 0); err != nil {
+			t.Fatal(err)
+		}
+		if r := checkCommittag(t, dir); r.code != 1 || !strings.Contains(r.stderr, "grep could not read every file in") {
+			t.Errorf("an unreadable chunk: exit %d, stderr:\n%s", r.code, r.stderr)
+		}
+	})
 	if r := checkCommittag(t); r.code != 2 {
 		t.Errorf("no argument: exit %d, want 2", r.code)
 	}

@@ -19,7 +19,6 @@ import (
 var pnpmRefusals = map[string][]string{
 	"10": {"npm_config_manage_package_manager_versions=false", "npm_config_package_manager_strict_version=true"},
 	"11": {"pnpm_config_pm_on_fail=error"},
-	"12": {"pnpm_config_pm_on_fail=error"},
 }
 
 var (
@@ -108,6 +107,7 @@ func TestPnpmProblems(t *testing.T) {
 		{"pnpm 11 with pnpm 10's alone", file("11.29.0", both...), "does not set pnpm_config_pm_on_fail=error, which pnpm 11 needs"},
 		{"pnpm 11 set in another stage only", file("11.29.0", "B=2"), "does not set pnpm_config_pm_on_fail=error"},
 		{"pnpm 11 warning only", file("11.29.0", "pnpm_config_pm_on_fail=warn"), "does not set pnpm_config_pm_on_fail=error"},
+		{"pnpm 12, whose settings nobody has read", file("12.0.0", "pnpm_config_pm_on_fail=error"), "pnpm 12 is pinned"},
 		{"pnpm 13", file("13.0.0", "pnpm_config_pm_on_fail=error"), "pnpm 13 is pinned"},
 		{"no pin", "FROM dhi.io/node:22 AS toolchain\nFROM x\n", "no ARG PNPM_VERSION"},
 	} {
