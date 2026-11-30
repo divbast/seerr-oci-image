@@ -17,9 +17,12 @@ import (
 	"github.com/divbast/seerr-oci-image/internal/supervise"
 )
 
-// stops is how many times TestDockerStop stops Seerr and starts it again:
-// the count the stop bound is measured over, on every run.
+// stops is how many times TestDockerStop stops Seerr and starts it again.
 const stops = 20
+
+// notStopped is what PID 1 logs when Node has not ended supervise.StopBound
+// after the SIGTERM, and it kills it: the container then exits 137.
+var notStopped = fmt.Sprintf("divbast-seerr: seerr did not stop within %s", supervise.StopBound)
 
 // dbCheckCode is Node that opens Seerr's database read-only, through the
 // image's sqlite3, beside Seerr's own connection, and prints, as JSON,
@@ -56,14 +59,17 @@ func checkDB(tb testing.TB, s *seerr) dbState {
 }
 
 // TestDockerStop stops a healthy, set-up Seerr as a user does, with
-// <engine> stop, stops times over, on one /config: each time PID 1 exits 0
-// within supervise.StopBound, and the next start, in the same container,
+// <engine> stop, stops times over, on one /config: each time the container
+// exits 0, which PID 1 gives only when Node ended on the SIGTERM it passed
+// on, before supervise.StopBound, past which it kills Node, logs
+// notStopped and exits 137; and the next start, in the same container,
 // is healthy again, its database passing SQLite's integrity check with
 // both its users still in it. Node ends on the SIGTERM PID 1 passes on at
 // once, with no handler of Seerr's, so whatever SQLite had not yet
 // written back stays in the write-ahead log, which the next open replays.
-// The slowest stop, and the slowest start, are logged: the measures
-// StopBound and the start period are set from.
+// The engine's own time is not held to a bound but stopWithin, against a
+// hang: under load it lags PID 1's exit by seconds. The slowest stop, and
+// the slowest start, are logged.
 func TestDockerStop(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -77,8 +83,13 @@ func TestDockerStop(t *testing.T) {
 	for i := 1; i <= stops; i++ {
 		took, code := stop(tb, e, s.C)
 		slowestStop = max(slowestStop, took)
-		harness.Equal(checks, fmt.Sprintf("stop %d: the container exits 0", i), 0, code)
-		checks.True(fmt.Sprintf("stop %d: PID 1 exits within %s of the stop", i, supervise.StopBound), took < supervise.StopBound, took.String())
+		harness.Equal(checks, fmt.Sprintf("stop %d: the container exits 0, as PID 1 does when Node ended on the SIGTERM it passed on", i), 0, code)
+		checks.True(fmt.Sprintf("stop %d: it ends within %s", i, stopWithin), took < stopWithin, took.String())
+		logs, err := s.C.Logs(tb.Context())
+		if err != nil {
+			tb.Fatal(err)
+		}
+		checks.True(fmt.Sprintf("stop %d: PID 1 never had to kill Node: its log has no %q", i, notStopped), !strings.Contains(logs, notStopped), harness.Clip(logs))
 		begun = time.Now()
 		startAgain(tb, e, s.C)
 		if err := waitHealthy(tb.Context(), s.C); err != nil {
@@ -92,7 +103,7 @@ func TestDockerStop(t *testing.T) {
 			return
 		}
 	}
-	tb.Logf("%s, %d stops: the slowest took %s to PID 1's exit; the slowest of %d starts took %s to healthy",
+	tb.Logf("%s, %d stops: the slowest took %s until the engine had it exited; the slowest of %d starts took %s to healthy",
 		e.Name(), stops, slowestStop, stops+1, slowestStart)
 }
 

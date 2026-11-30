@@ -391,58 +391,32 @@ func stateOf(ctx context.Context, e harness.Engine, c *harness.Container) (engin
 	return st, nil
 }
 
-// stop stops c as a user does, with <engine> stop -t 10, and returns the
-// container's exit status, and how long PID 1 took to exit: from just
-// before the stop command to the time the engine records for PID 1's exit.
-//
-// That is not how long the stop command takes. After PID 1 has exited,
-// the engine still unmounts the container's files and removes its
-// network, and only then does the command return; with many containers
-// starting and stopping at once, as in this suite, that is the engine's
-// time, not the image's, so it does not count. stop logs how long the
-// command took all the same.
-//
-// The stop's start is read from this host's clock and the exit from the
-// engine's. The two are one when the engine runs on this host, and can
-// drift apart when it runs in a VM. A recorded exit outside the stop
-// command's own run, on this host's clock, cannot be true, so it fails,
-// rather than give a wrong time.
+// stopWithin bounds a stop, read on this host's clock around the stop
+// command and the wait for the exit, so that one that hangs fails. It is
+// generous on purpose: a stop proves itself by its exit status, and the
+// engine's own record of an exit can lag seconds behind PID 1's under the
+// suite's load. The engine's stop gives Seerr 10 s before its SIGKILL.
+const stopWithin = 30 * time.Second
+
+// stop stops c as a user does, with <engine> stop and the engine's default
+// 10 s, and returns how long that took on this host's clock, until the
+// engine had it exited, and the container's exit status. The time is the
+// engine's as much as the image's: it is logged, and bounded by stopWithin
+// against a hang, never held to supervise.StopBound.
 func stop(tb testing.TB, e harness.Engine, c *harness.Container) (took time.Duration, code int) {
 	tb.Helper()
 	start := time.Now()
 	out, err := exec.CommandContext(tb.Context(), e.Name(), "stop", "-t", "10", c.ID).CombinedOutput() //nolint:gosec // G204: the engine and the container are the harness's own
-	command := time.Since(start)
 	if err != nil {
 		tb.Fatalf("%s stop %s: %v: %s", e.Name(), c, err, out)
 	}
-	code, err = c.WaitExit(tb.Context(), time.Second)
+	code, err = c.WaitExit(tb.Context(), stopWithin)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	st, err := stateOf(tb.Context(), e, c)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	if !st.FinishedAt.After(st.StartedAt) {
-		tb.Fatalf("%s records no exit for %s after its start: started %s, finished %s", e.Name(), c, st.StartedAt, st.FinishedAt)
-	}
-	if err := exitWithin(e.Name(), start, command, st.FinishedAt); err != nil {
-		tb.Fatal(err)
-	}
-	took = st.FinishedAt.Sub(start)
-	tb.Logf("%s stop %s: PID 1 exited %s after the stop began, with status %d; the command took %s", e.Name(), c, took, code, command)
+	took = time.Since(start)
+	tb.Logf("%s stop %s: exited with status %d, %s after the stop began", e.Name(), c, code, took)
 	return took, code
-}
-
-// exitWithin is nil when exited, the exit engine records, falls in the
-// stop command's run, from start for command on this host's clock, as it
-// must when the two clocks agree.
-func exitWithin(engine string, start time.Time, command time.Duration, exited time.Time) error {
-	if end := start.Add(command); exited.Before(start) || exited.After(end) {
-		return fmt.Errorf("%s records PID 1's exit at %s, outside the stop command's run, from %s to %s on this host's clock: the engine's clock and this host's disagree, so the time to PID 1's exit cannot be read",
-			engine, exited.UTC().Format(time.RFC3339Nano), start.UTC().Format(time.RFC3339Nano), end.UTC().Format(time.RFC3339Nano))
-	}
-	return nil
 }
 
 // startAgain starts c again after it stopped, as <engine> start does, in
