@@ -94,12 +94,14 @@ func cannotWrite(path, reason string) string {
 }
 
 // upstreamLayoutCode is Node that fills /config as upstream's image
-// leaves its /app/config, which a user carries over: its settings, its
-// database and its logs, linked as Seerr's logger links them; then gives
+// leaves its /app/config, which a user carries over: its settings, with
+// the copy Seerr's settings migrator writes at every start, its database
+// and its logs, linked as Seerr's logger links them; then gives
 // every entry to uid 1000, upstream's user, and /config itself to the
 // owner process.argv[1] names, mode 0755.
 const upstreamLayoutCode = `for (const d of ['db', 'logs', 'cache/images']) fs.mkdirSync('/config/' + d, { recursive: true });
 fs.writeFileSync('/config/settings.json', '{"main":{"applicationTitle":"Seerr"}}');
+fs.writeFileSync('/config/settings.old.json', '{"main":{"applicationTitle":"Seerr"}}');
 for (const f of ['db/db.sqlite3', 'logs/seerr-2026-11-30.log', 'logs/.machinelogs-2026-11-30.json']) fs.writeFileSync('/config/' + f, '');
 fs.symlinkSync('seerr-2026-11-30.log', '/config/logs/seerr.log');
 fs.symlinkSync('.machinelogs-2026-11-30.json', '/config/logs/.machinelogs.json');
@@ -107,6 +109,13 @@ for (const p of fs.readdirSync('/config', { recursive: true })) fs.lchownSync('/
 const top = Number(process.argv[1]);
 fs.chownSync('/config', top, top);
 fs.chmodSync('/config', 0o755);
+`
+
+// oldSettingsForeignCode is upstreamLayoutCode, then everything given to
+// uid 65532 but the settings migrator's copy, settings.old.json, which
+// Seerr rewrites at every start, and stops on, exit 0, when it cannot.
+const oldSettingsForeignCode = upstreamLayoutCode + `for (const p of fs.readdirSync('/config', { recursive: true })) fs.lchownSync('/config/' + p, 65532, 65532);
+fs.lchownSync('/config/settings.old.json', 1000, 1000);
 `
 
 // TestServeRefusals starts the image on a /config Seerr cannot use, and
@@ -118,7 +127,8 @@ fs.chmodSync('/config', 0o755);
 // is told to mount one; one
 // carried over from upstream's image, all uid 1000's; the same, of which
 // only the top folder was given to uid 65532, which Seerr would start on,
-// and stop at its first write; and PORT=5055.
+// and stop at its first write; the same, all given to uid 65532 but the
+// settings.old.json Seerr rewrites at every start; and PORT=5055.
 func TestServeRefusals(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -157,6 +167,15 @@ func TestServeRefusals(t *testing.T) {
 				return []harness.Mount{vol}
 			},
 			want: cannotWrite("/config/settings.json", "permission denied"),
+		},
+		"upstream's /config, all uid 65532's but settings.old.json": {
+			mount: func(t *testing.T) []harness.Mount {
+				t.Helper()
+				vol := configVolume(t, e)
+				prepare(t, e, image, vol, oldSettingsForeignCode, "65532")
+				return []harness.Mount{vol}
+			},
+			want: cannotWrite("/config/settings.old.json", "permission denied"),
 		},
 		"PORT=5055": {
 			mount: func(t *testing.T) []harness.Mount {

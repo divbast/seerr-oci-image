@@ -89,7 +89,8 @@ func TestServeRefusesUnwritableConfig(t *testing.T) {
 }
 
 // upstreamConfig lays dir out as upstream's image leaves /app/config, and
-// Overseerr's: its settings, its SQLite database with its two journal
+// Overseerr's: its settings, with the copy Seerr's settings migrator
+// keeps and a save's leftover, its SQLite database with its two journal
 // files, and its logs, with the links to the current ones.
 func upstreamConfig(t *testing.T, dir string) {
 	t.Helper()
@@ -99,7 +100,8 @@ func upstreamConfig(t *testing.T, dir string) {
 		}
 	}
 	for _, f := range []string{
-		"settings.json", "db/db.sqlite3", "db/db.sqlite3-wal", "db/db.sqlite3-shm",
+		"settings.json", "settings.old.json", "settings.json.tmp",
+		"db/db.sqlite3", "db/db.sqlite3-wal", "db/db.sqlite3-shm",
 		"logs/seerr-2026-11-30.log", "logs/.machinelogs-2026-11-30.json", "anime-list.xml",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
@@ -129,6 +131,8 @@ func TestServeRefusesForeignConfig(t *testing.T) {
 		mode os.FileMode
 	}{
 		{"settings.json", 0o400},
+		{"settings.old.json", 0o400},
+		{"settings.json.tmp", 0o400},
 		{"db", 0o500},
 		{"db", 0o600},
 		{"db/db.sqlite3", 0o400},

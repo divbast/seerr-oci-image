@@ -1,9 +1,9 @@
 {
- "clientId": "d496f53f-5e0a-4a0b-91cf-bbf158d00103",
- "vapidPrivate": "H4IpfU1jDeJmQEBh8N-dIkUh-RShfGwQaHS6nQ7AEVU",
- "vapidPublic": "BIVsTRGU3XA62NWCCJCBOTmX0s7loAMfvqb2fBzyaSm2vhKs2gWlf8dNw_ZHH34hKKWpHEftUgFqm5qo1J43-H4",
+ "clientId": "d040f718-8a79-42f4-a7cc-6d834719a123",
+ "vapidPrivate": "H4Y412OM2LqS7ZB237ugKPCC_XYPAAk5mfPrLQRDtjM",
+ "vapidPublic": "BIxdUywD8bcf9MFGshy5ePJQI9d5Al9kAfgNJjVPoKJduqGRmklLkVu4Z0VKtv2BRVXRaH1Ma5S1yOweJJIihl0",
  "main": {
-  "apiKey": "MTc5NjAzNDkwODgxODU4NWFjNmY4LTRiNDctNDMyNy1iMDcyLWViZWQ3MmU2MmIxYg==",
+  "apiKey": "MTc5NjA0MTQxMzkzNzExODJlMzQwLTE0NmQtNDMxMi05NDA3LTYxM2E4ZjFhMTRiYg==",
   "applicationTitle": "Overseerr",
   "applicationUrl": "",
   "csrfProtection": false,

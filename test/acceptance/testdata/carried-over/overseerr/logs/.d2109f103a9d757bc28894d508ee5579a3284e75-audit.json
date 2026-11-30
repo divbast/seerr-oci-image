@@ -6,9 +6,9 @@
     "auditLog": "/app/config/logs/.d2109f103a9d757bc28894d508ee5579a3284e75-audit.json",
     "files": [
         {
-            "date": 1796034908028,
+            "date": 1796041412347,
             "name": "/app/config/logs/overseerr-2026-11-30.log",
-            "hash": "63cf36fc0b1a77bb0fdcbc901e2536a0f8ad4f50baf6cdb4f9b2a69239bb8055"
+            "hash": "775c4917aadef5e26c9cab61aac429674ab7143d2f49213e356531c66fe252f6"
         }
     ],
     "hashType": "sha256"

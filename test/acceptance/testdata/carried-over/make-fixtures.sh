@@ -3,16 +3,18 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # make-fixtures.sh: writes, beside itself, the /config folders
-# TestCarriedOverConfig carries over, each as the image that made it left
-# its /app/config:
+# TestCarriedOverConfig carries over, each the whole /app/config the image
+# that made it left: its settings, settings.old.json, which Seerr's
+# settings migrator writes at every start, the DOCKER marker upstream's
+# image ships, its logs and its database:
 #
-#   seerr/settings.json, seerr/db/db.sqlite3, seerr/logs/
+#   seerr/
 #       upstream's own image, SEERR below, on its first start, then set up
 #       through its own API: a Jellyfin administrator, admin@example.test,
 #       signed in against test/acceptance/fakes, which makes them user 1;
 #       the application title "Carried Over"; and a local user,
 #       carried@example.test, with the password carried-over-password
-#   overseerr/settings.json, overseerr/db/db.sqlite3, overseerr/logs/
+#   overseerr/
 #       Overseerr's last image, OVERSEERR below, on its first start alone:
 #       its setup needs plex.tv, and a first start already writes the
 #       settings and runs every Overseerr migration
@@ -21,12 +23,13 @@
 # CI runs either. Each database is copied out after the container stops,
 # its write-ahead log folded in and the file compacted, with the host's
 # sqlite3 (PRAGMA wal_checkpoint(TRUNCATE), then VACUUM), so the fixture
-# is one file. The logs folder is copied as the image left it, its links
-# to the day's files with it. Each file it writes gets a REUSE sidecar.
+# is one file. Everything else is copied as the image left it, the logs'
+# links to the day's files among it. Each file it writes gets a REUSE
+# sidecar.
 # It needs docker, go and sqlite3, and the network once, to pull the two
 # images.
 #
-# The keys in each settings.json, the API key, the session secret, the
+# The keys in each settings.json and settings.old.json, the API key, the session secret, the
 # client id and the web push key pair, are throwaway test values: each
 # image made them for a container that ran once, on a network with no
 # route out, and is gone. They guard nothing.
@@ -65,17 +68,17 @@ until_up() {
 	return 1
 }
 
-# save NAME DIR: stops the container NAME, and copies its settings, its
-# logs and its database into DIR, the database as one compacted file,
-# with a REUSE sidecar for each file.
+# save NAME DIR: stops the container NAME, and copies its whole
+# /app/config into DIR, as a user carries it over, but for the database,
+# which is copied as one compacted file, with a REUSE sidecar for each
+# file.
 save() {
 	docker stop -t 30 "$1" >/dev/null
 	rm -rf "$2" "${work}/db"
-	mkdir -p "$2/db"
-	docker cp "$1:/app/config/settings.json" "$2/settings.json"
-	docker cp "$1:/app/config/logs" "$2/logs"
-	docker cp "$1:/app/config/db" "${work}/db"
+	docker cp "$1:/app/config/." "$2"
+	mv "$2/db" "${work}/db"
 	sqlite3 "${work}/db/db.sqlite3" 'PRAGMA wal_checkpoint(TRUNCATE);' 'VACUUM;' >/dev/null
+	mkdir -p "$2/db"
 	cp "${work}/db/db.sqlite3" "$2/db/db.sqlite3"
 	find "$2" -type f ! -name '*.license' -print0 >"${work}/files"
 	while IFS= read -r -d '' f; do

@@ -6,9 +6,9 @@
     "auditLog": "/app/config/logs/.965eae4b99312c0a4479dcca06a3ea15648bc353-audit.json",
     "files": [
         {
-            "date": 1796034902512,
+            "date": 1796041406081,
             "name": "/app/config/logs/seerr-2026-11-30.log",
-            "hash": "aa5559f620f1fd3522eb5dd980f8668adc66d097b886bdfa6afd99be0ff16464"
+            "hash": "f81417a5c03e2cf98513cb68327baed44948c3a43638fe6826f3ae1b4e526ad9"
         }
     ],
     "hashType": "sha256"

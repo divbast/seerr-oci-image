@@ -1,17 +1,17 @@
-{"level":"info","message":"Commit Tag: $GIT_SHA","timestamp":"2026-11-30T10:35:08.382Z"}
-{"level":"info","message":"Starting Overseerr version 1.35.0","timestamp":"2026-11-30T10:35:08.482Z"}
-{"label":"Notifications","level":"info","message":"Registered notification agents","timestamp":"2026-11-30T10:35:08.819Z"}
-{"label":"Jobs","level":"info","message":"Scheduled jobs loaded","timestamp":"2026-11-30T10:35:08.830Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":0,"type":1},"timestamp":"2026-11-30T10:35:08.832Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":1,"type":2},"timestamp":"2026-11-30T10:35:08.838Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":2,"type":3},"timestamp":"2026-11-30T10:35:08.841Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":3,"type":4},"timestamp":"2026-11-30T10:35:08.844Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":4,"type":5},"timestamp":"2026-11-30T10:35:08.846Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":5,"type":6},"timestamp":"2026-11-30T10:35:08.849Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":6,"type":7},"timestamp":"2026-11-30T10:35:08.851Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":7,"type":8},"timestamp":"2026-11-30T10:35:08.854Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":8,"type":9},"timestamp":"2026-11-30T10:35:08.856Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":9,"type":10},"timestamp":"2026-11-30T10:35:08.859Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":10,"type":11},"timestamp":"2026-11-30T10:35:08.862Z"}
-{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":11,"type":12},"timestamp":"2026-11-30T10:35:08.864Z"}
-{"label":"Server","level":"info","message":"Server ready on port 5055","timestamp":"2026-11-30T10:35:08.905Z"}
+{"level":"info","message":"Commit Tag: $GIT_SHA","timestamp":"2026-11-30T12:23:33.059Z"}
+{"level":"info","message":"Starting Overseerr version 1.35.0","timestamp":"2026-11-30T12:23:33.253Z"}
+{"label":"Notifications","level":"info","message":"Registered notification agents","timestamp":"2026-11-30T12:23:33.937Z"}
+{"label":"Jobs","level":"info","message":"Scheduled jobs loaded","timestamp":"2026-11-30T12:23:33.955Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":0,"type":1},"timestamp":"2026-11-30T12:23:33.958Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":1,"type":2},"timestamp":"2026-11-30T12:23:33.969Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":2,"type":3},"timestamp":"2026-11-30T12:23:33.982Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":3,"type":4},"timestamp":"2026-11-30T12:23:33.990Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":4,"type":5},"timestamp":"2026-11-30T12:23:33.997Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":5,"type":6},"timestamp":"2026-11-30T12:23:34.003Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":6,"type":7},"timestamp":"2026-11-30T12:23:34.008Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":7,"type":8},"timestamp":"2026-11-30T12:23:34.013Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":8,"type":9},"timestamp":"2026-11-30T12:23:34.017Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":9,"type":10},"timestamp":"2026-11-30T12:23:34.021Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":10,"type":11},"timestamp":"2026-11-30T12:23:34.025Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":11,"type":12},"timestamp":"2026-11-30T12:23:34.147Z"}
+{"label":"Server","level":"info","message":"Server ready on port 5055","timestamp":"2026-11-30T12:23:34.224Z"}

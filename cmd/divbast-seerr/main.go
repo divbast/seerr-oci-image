@@ -89,16 +89,23 @@ var node = []string{"/usr/bin/node", "/app/dist/index.js"}
 const writeCheck = ".divbast-write-check-*"
 
 // written are the files and folders in /config that Seerr writes: its
-// settings, its database, which SQLite keeps in three files, its logs,
-// reached through the links to the current ones, its image caches, Next's
-// cache, the anime list it downloads, and its temporary files. Every
+// settings, with the copy its settings migrator writes at every start,
+// settings.old.json, and the file each save writes before it renames it
+// over them, settings.json.tmp; its database, which SQLite keeps in three
+// files; its logs, reached through the links to the current ones; its
+// image caches; Next's cache; the anime list it downloads; and its
+// temporary files. Every
 // entry in logs/ is checked after them, since Seerr's logger names its
 // files by date and rewrites its own records of them. A /config carried
 // over from upstream's image, or Overseerr's, is uid 1000's; given to uid
 // 65532 at its top alone, Seerr would start, and stop on the first of
-// these it cannot write, and again at each restart.
+// these it cannot write, and again at each restart: on settings.old.json,
+// Seerr's migrator logs an error and exits 0. The list is read from
+// Seerr's every write under CONFIG_DIRECTORY at v3.5.2: server/lib/settings
+// (index.ts and migrator.ts), server/datasource.ts, server/logger.ts,
+// server/lib/imageproxy.ts and server/api/animelist.ts.
 var written = []string{
-	"settings.json",
+	"settings.json", "settings.old.json", "settings.json.tmp",
 	"db", "db/db.sqlite3", "db/db.sqlite3-wal", "db/db.sqlite3-shm",
 	"logs", "logs/seerr.log", "logs/.machinelogs.json",
 	"cache", "cache/images", "cache/images/tmdb", "cache/images/tvdb", "cache/images/avatar",
