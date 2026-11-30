@@ -20,10 +20,15 @@ ARG SEERR_COMMIT=18a90b4ed962cc56abc9087e305da5c18a3c7275
 # which would fetch pnpm by itself.
 ARG PNPM_VERSION=10.24.0
 ARG PNPM_SHA512=01ff8ae71b4419903b65c60fb2dc9d34cf8bb6e06d03bde112ef38f7a34d6904c424ba66bea5cdcf12890230bf39f9580473140ed9c946fef328b6e5238a345a
-# The runtime: static-debian13, since the binary is static, with nothing in
-# it but CA certificates, time zones and /etc/passwd. CI verifies its
-# signature by the distroless project before anything is built.
-ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+# The runtime: Docker Hardened Images' Node 22, with no shell and no
+# package manager. It is the toolchain's Node release, whose headers the
+# native modules are built against: Renovate moves the two in one PR, and
+# build/containerfile_test.go fails if they differ. CI verifies its
+# signature by Docker before anything is built, as it does every stage's
+# image below.
+ARG RUNTIME_IMAGE=dhi.io/node:22.23.5-debian13@sha256:ada4fa015d781be8258779c4dc8705c67894fed1c18ab3e33d615d3c14a40a45
+
+FROM ${RUNTIME_IMAGE} AS runtime
 
 # The tools every Seerr stage below uses, on Docker Hardened Images' Node
 # 22, the major Seerr's package.json admits in engines.node, which
@@ -92,6 +97,63 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
     npm_config_manage_package_manager_versions=false \
     npm_config_package_manager_strict_version=true \
     pnpm_config_pm_on_fail=error
+
+# The one system library the runtime needs beyond its own: DHI's
+# libsqlite3-0, which sqlite3 is built against and links. It is a pinned
+# .deb, unpacked into /out, as Bazarr's and Calibre's runtime libraries
+# are: a runtime has no dpkg to install it, so its control file goes to
+# /var/lib/dpkg/status.d/libsqlite3-0, as DHI lists the runtime's own
+# packages there, and the scanners read it. apt-get check then proves its
+# dependencies are met by the runtime's packages: DHI's runtime fails that
+# check by itself, as its ca-certificates names openssl and debconf, which
+# it does not ship, so the check passes when the package adds no failure
+# of its own to the runtime's. No maintainer script runs, and none is
+# needed: the library is in the loader's default directory. It must be the
+# libsqlite3-0 the toolchain's libsqlite3-dev came with, the SQLite
+# sqlite3 was built against. sharp's libraries come from the libvips
+# carrier, and the zlib and zstd the carrier's libraries need come with
+# the runtime.
+FROM toolchain AS runtimelibs
+COPY --from=runtime /var/lib/dpkg/status.d /runtime/var/lib/dpkg/status.d
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /tmp/debs
+RUN apt-get update; \
+    install -d /out/var/lib/dpkg/status.d; \
+    apt-get download \
+        libsqlite3-0=3.46.1-7+deb13u2+dhi4 \
+        ; \
+    for deb in /tmp/debs/*.deb; do \
+        name=$(dpkg-deb -f "${deb}" Package); \
+        if [[ -e "/runtime/var/lib/dpkg/status.d/${name}" ]]; then \
+            echo "ERROR: the runtime already ships ${name}" >&2; \
+            exit 1; \
+        fi; \
+        dpkg-deb -x "${deb}" /out; \
+        dpkg-deb -f "${deb}" >"/out/var/lib/dpkg/status.d/${name}"; \
+    done; \
+    status() { \
+        for f in "$@"; do \
+            sed '1a Status: install ok installed' "${f}"; \
+            echo; \
+        done; \
+    }; \
+    status /runtime/var/lib/dpkg/status.d/* >/tmp/status; \
+    apt-get check -o Dir::State::status=/tmp/status >/tmp/before 2>&1 || true; \
+    status /runtime/var/lib/dpkg/status.d/* /out/var/lib/dpkg/status.d/* >/tmp/status; \
+    if ! apt-get check -o Dir::State::status=/tmp/status >/tmp/check 2>&1 && ! cmp -s /tmp/before /tmp/check; then \
+        cat /tmp/check >&2; \
+        echo "ERROR: a runtime package needs one the Containerfile does not download: add it to the list above" >&2; \
+        exit 1; \
+    fi; \
+    built=$(dpkg-query --show --showformat='${Version}' libsqlite3-0); \
+    shipped=$(sed -n 's/^Version: //p' /out/var/lib/dpkg/status.d/libsqlite3-0); \
+    if [[ "${built}" != "${shipped}" ]]; then \
+        echo "ERROR: sqlite3 is built against libsqlite3 ${built}, and the runtime would load ${shipped}: move libsqlite3-0 and libsqlite3-dev together" >&2; \
+        exit 1; \
+    fi; \
+    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /out/usr/share/doc-base \
+        /tmp/debs/*.deb /tmp/status /tmp/before /tmp/check /var/lib/apt/lists/*; \
+    echo "$(find /out/var/lib/dpkg/status.d -type f | wc -l) packages unpacked"
 
 # Seerr's tree, at the path it has in the runtime: the commit fetched by
 # its hash, which git checks, and the tag asked for separately, peeled, so
@@ -330,10 +392,154 @@ RUN --network=none npm_config_offline=true npm_config_store_dir=/pnpm/store \
     rm /usr/local/lib/libvips; \
     echo "native: sharp with libvips ${vips}, PNG to WebP, bcrypt, and sqlite3 with SQLite ${sqlite}"
 
+# What the image ships that no scan identifies by itself, declared in an
+# SBOM of its own, which the label below names and divbast/ci's scan
+# reads: Seerr, by the commit it is built from; the three native modules,
+# each by the npm tarball the lockfile names and checks by its sha512,
+# whose sources this build compiled; and the libvips carrier's
+# components, as the carrier wrote them, which no scan sees inside its
+# libraries, with only a path property added, the directory they sit in.
+# A carrier component with neither a cpe nor a purl, a carrier SBOM that
+# stops listing libvips, a module the lockfile does not lock, or a Seerr
+# whose package.json is not SEERR_VERSION fails the build here.
+FROM native AS sbom
+ARG SEERR_VERSION
+ARG SEERR_COMMIT
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN --network=none install -d /out \
+    && python3 -I - >/out/sbom.cdx.json <<'EOF'
+import base64, glob, json, os, re, sys
+
+version, commit = os.environ["SEERR_VERSION"], os.environ["SEERR_COMMIT"]
+with open("/app/package.json") as f:
+    seerr = json.load(f)
+if seerr["version"] != version:
+    sys.exit(f"ERROR: Seerr's package.json says {seerr['version']}, not {version}")
+components = [{
+    "type": "application",
+    "name": "seerr",
+    "version": version,
+    "purl": f"pkg:github/seerr-team/seerr@v{version}",
+    "licenses": [{"expression": seerr["license"]}],
+    "properties": [{"name": "path", "value": "/app"}],
+    "pedigree": {
+        "commits": [{"uid": commit, "url": f"https://github.com/seerr-team/seerr/commit/{commit}"}],
+    },
+}]
+
+with open("/app/pnpm-lock.yaml") as f:
+    lock = f.read()
+for name in ("bcrypt", "sqlite3", "sharp"):
+    package = os.path.realpath(f"/app/node_modules/{name}")
+    with open(f"{package}/package.json") as f:
+        meta = json.load(f)
+    v = meta["version"]
+    m = re.search(rf"^  {re.escape(name)}@{re.escape(v)}:\n    resolution: {{integrity: sha512-([A-Za-z0-9+/=]+)}}$", lock, re.M)
+    if not m:
+        sys.exit(f"ERROR: pnpm-lock.yaml locks no {name}@{v} by its sha512")
+    modules = glob.glob(f"{package}/**/build/Release/*.node", recursive=True)
+    if len(modules) != 1:
+        sys.exit(f"ERROR: {name} has {len(modules)} built modules, not one")
+    purl = f"pkg:npm/{name}@{v}"
+    components.append({
+        "type": "library",
+        "name": name,
+        "version": v,
+        "purl": purl,
+        "licenses": [{"expression": meta["license"]}],
+        "properties": [{"name": "path", "value": modules[0]}],
+        "pedigree": {
+            "ancestors": [{
+                "type": "library",
+                "name": name,
+                "version": v,
+                "purl": purl,
+                "hashes": [{"alg": "SHA-512", "content": base64.b64decode(m[1]).hex()}],
+                "externalReferences": [{"type": "distribution", "url": f"https://registry.npmjs.org/{name}/-/{name}-{v}.tgz"}],
+            }],
+            "notes": "Compiled from this tarball's sources with node-gyp against Node's own headers; its prebuilt binaries were deleted.",
+        },
+    })
+
+with open("/opt/libvips/records/sbom.cdx.json") as f:
+    carrier = json.load(f)
+for c in carrier["components"]:
+    if not (c.get("cpe") or c.get("purl")):
+        sys.exit(f"ERROR: the libvips carrier's component {c['name']} has no cpe or purl")
+    c.setdefault("properties", []).append({"name": "path", "value": "/usr/local/lib/libvips"})
+    components.append(c)
+if "libvips" not in {c["name"] for c in carrier["components"]}:
+    sys.exit("ERROR: the libvips carrier's SBOM lists no libvips")
+
+json.dump({
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.6",
+    "version": 1,
+    "components": components,
+}, sys.stdout, indent=2)
+print()
+EOF
+
+# The image's tree, checked as the image will hold it, before the image
+# takes it from here: the runtime's whole filesystem, with /app from the
+# native stage, the carrier's libraries, every file and soname link of its
+# /lib but the .pc files, at /usr/local/lib/libvips, where sharp's RUNPATH
+# looks, and libsqlite3-0, which may replace none of the runtime's own
+# files. /app and the libraries are root's, directories 0755 and files
+# 0644, so nothing in them is written, or run but by Node and the loader.
+# Next's image optimiser caches to .next/cache, which is a link, made
+# here, to /config/cache/next, which divbast-seerr serve creates; the
+# build's own cache went in the native stage. build/check-runtime.sh then
+# has the runtime's own loader, in a chroot of the tree, list what each
+# native module loads, and fails one that needs a library the image does
+# not ship, or finds it outside the runtime's library directories and
+# the carrier's. Last, the runtime's Node, in the same chroot, loads the
+# three: sharp reports the carrier's libvips and makes a WebP of a PNG,
+# bcrypt hashes and checks a password, and sqlite3 reports the SQLite of
+# the libsqlite3-0 the image ships.
+FROM runtimelibs AS runtimecheck
+COPY --from=runtime / /check/
+COPY --from=native /app /check/app
+COPY --from=native /opt/libvips/lib /check/usr/local/lib/libvips
+COPY build/check-runtime.sh /usr/local/bin/check-runtime
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN --network=none files=$(find /out ! -type d -printf '%P\n'); \
+    while IFS= read -r f; do \
+        if [[ -e "/check/${f}" || -L "/check/${f}" ]]; then \
+            echo "ERROR: the runtime packages would replace the runtime's own /${f}" >&2; \
+            exit 1; \
+        fi; \
+    done <<<"${files}"; \
+    cp -a /out/. /check/; \
+    vips=$(sed -n 's/^Version: //p' /check/usr/local/lib/libvips/pkgconfig/vips.pc); \
+    rm -rf /check/usr/local/lib/libvips/pkgconfig; \
+    chown -R -h 0:0 /check/app /check/usr/local/lib/libvips; \
+    find /check/app /check/usr/local/lib/libvips -type d -exec chmod 0755 {} +; \
+    find /check/app /check/usr/local/lib/libvips -type f -exec chmod 0644 {} +; \
+    ln -s /config/cache/next /check/app/.next/cache; \
+    check-runtime /check; \
+    sqlite=$(sed -n 's/^Version: //p' /out/var/lib/dpkg/status.d/libsqlite3-0); \
+    chroot /check /usr/bin/node -e " \
+        const sharp = require('/app/node_modules/sharp'); \
+        const bcrypt = require('/app/node_modules/bcrypt'); \
+        const sqlite3 = require('/app/node_modules/sqlite3'); \
+        const fail = (what) => { console.error('ERROR: in the runtime, ' + what); process.exit(1); }; \
+        if (sharp.versions.vips !== process.argv[1]) { fail('sharp loads libvips ' + sharp.versions.vips + ', not the carrier\\'s ' + process.argv[1]); } \
+        const h = bcrypt.hashSync('x', 4); \
+        if (!bcrypt.compareSync('x', h) || bcrypt.compareSync('y', h)) { fail('bcrypt does not check a password'); } \
+        new sqlite3.Database(':memory:').get('select sqlite_version() as v', (e, r) => { \
+            if (e || r.v !== process.argv[2]) { fail('sqlite3 runs SQLite ' + (e || r.v) + ', not libsqlite3-0 ' + process.argv[2]); } \
+        }); \
+        sharp({ create: { width: 8, height: 8, channels: 3, background: '#d00' } }).png().toBuffer() \
+            .then((png) => sharp(png).resize(4).webp().toBuffer()).then((webp) => sharp(webp).metadata()) \
+            .then((m) => { if (m.format + ' ' + m.width + 'x' + m.height !== 'webp 4x4') { fail('sharp made no 4x4 WebP of a PNG'); } }, (e) => fail('sharp: ' + e)); \
+        " "${vips}" "${sqlite%%-*}"; \
+    echo "runtime: sharp with libvips ${vips}, PNG to WebP, bcrypt, and sqlite3 with SQLite ${sqlite%%-*}, each in the runtime's Node"
+
 # The image's own command: PID 1 around Seerr's Node, and the
 # HEALTHCHECK's probe. Static, on the standard library alone, from Docker
 # Hardened Images' Go, by digest. It carries Seerr's version. Only the
-# binary leaves this stage.
+# binary, and /config, empty, leave this stage.
 FROM dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS probe
 ARG SEERR_VERSION
 WORKDIR /src
@@ -344,32 +550,75 @@ COPY cmd/divbast-seerr/ cmd/divbast-seerr/
 COPY internal/supervise/ internal/supervise/
 COPY internal/probe/ internal/probe/
 RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
-    go build -trimpath -ldflags="-s -w -X main.version=${SEERR_VERSION}" -o /out/divbast-seerr ./cmd/divbast-seerr
+    go build -trimpath -ldflags="-s -w -X main.version=${SEERR_VERSION}" -o /out/divbast-seerr ./cmd/divbast-seerr \
+    && install -d /out/config
 
-FROM ${RUNTIME_IMAGE}
+# The runtime's one user is node, uid 1000; uid 65532, which the image
+# runs as, has no /etc/passwd entry, and the image adds none. Nothing in
+# it looks the user up: only node-gyp, which runs at build time, calls
+# os.userInfo(), which needs one, and HOME is /, which a read-only root
+# keeps unwritten as it would any home. An entry would mean shipping a
+# build-made copy of the runtime's own /etc/passwd in its place.
+FROM runtime
 ARG SEERR_VERSION
 
-# Root-owned, and never written
+# Root-owned, and never written: Seerr writes to /config alone. The tree
+# and the libraries come from the stage that checked them, libsqlite3-0
+# with its entry in /var/lib/dpkg/status.d, and the carrier's notices
+# with its libraries.
+COPY --from=runtimecheck /out /
+COPY --from=runtimecheck /check/app /app
+COPY --from=runtimecheck /check/usr/local/lib/libvips /usr/local/lib/libvips
+COPY --from=native /opt/libvips/doc/libvips /usr/local/share/doc/libvips
+COPY --from=sbom /out/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
 COPY --from=probe /out/divbast-seerr /usr/local/bin/divbast-seerr
+# Seerr's directory, empty and uid 65532's, and not a VOLUME: a new named
+# volume mounted here takes its owner from it, so Seerr can write to it.
+# It holds no DOCKER marker, as upstream's image does: divbast-seerr serve
+# refuses a /config it cannot write, and a marker here would be copied
+# into every new volume.
+COPY --from=probe --chown=65532:65532 /out/config /config
 
+# What Seerr reads: production mode; its data, temporary files and caches
+# in /config; and 8080, which divbast-seerr serve sets too. HOST stays
+# unset, so Node listens on every address.
+ENV NODE_ENV=production \
+    CONFIG_DIRECTORY=/config \
+    PORT=8080 \
+    TMPDIR=/config/tmp \
+    XDG_CACHE_HOME=/config/cache
+
+# The licences of what the image ships beyond its base, as each states
+# them by SPDX id: this repository's and divbast-seerr's, with the Go
+# standard library it is built from; Seerr's; each npm package's
+# package.json under /app/node_modules; and the libvips carrier's SBOM
+# components. One whose entry names no SPDX licence is left out, as is
+# libsqlite3-0, whose copyright file names none; its entry in
+# /var/lib/dpkg/status.d is what the scanners read. Which file carries
+# which licence is in each package's own files, and in
+# /usr/local/share/doc/libvips for the carrier's. The SBOM label is what
+# ci's scan reads.
 LABEL org.opencontainers.image.source="https://github.com/divbast/seerr-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/seerr-oci-image" \
-    org.opencontainers.image.title="seerr" \
+    org.opencontainers.image.title="Seerr" \
     org.opencontainers.image.version="${SEERR_VERSION}" \
-    org.opencontainers.image.licenses="BSD-2-Clause"
+    org.opencontainers.image.licenses="BSD-2-Clause AND MIT AND 0BSD AND AGPL-3.0-or-later AND Apache-2.0 AND BlueOak-1.0.0 AND BSD-3-Clause AND CC-BY-4.0 AND GPL-2.0-or-later AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND MIT-0 AND MPL-2.0 AND OFL-1.1 AND Python-2.0 AND Unicode-DFS-2016 AND Unlicense AND Zlib AND (Apache-2.0 OR BSD-3-Clause) AND (BSD-2-Clause OR MIT OR Apache-2.0) AND (MIT OR CC0-1.0) AND (MIT OR EUPL-1.1+) AND (MIT OR WTFPL)" \
+    io.github.divbast.scan.sboms="/usr/local/share/divbast/sbom.cdx.json"
 
-EXPOSE 8080 8081
+EXPOSE 8080
 # Exec form: the shell form would need /bin/sh, which the image lacks.
-# --timeout must clear divbast-seerr health's own budget: it allows each of its
-# two exchanges 4 s and runs them one after the other, so a listener that
-# accepts and never answers costs 8 s. A shorter timeout kills the probe
-# mid-flight and records a bare engine timeout instead of the probe's own
-# line, which is the only diagnostic there is. Podman reads no HEALTHCHECK
-# from an image published as an OCI index: its users pass the same array
-# as --health-cmd.
+# --timeout must clear divbast-seerr health's own budget of 5 s for its
+# one exchange: a shorter one kills the probe mid-flight and records a
+# bare engine timeout instead of the probe's own line, which is the only
+# diagnostic there is. The start period covers a first start's
+# migrations. Podman reads no HEALTHCHECK from an image published as an
+# OCI index: its users pass the same array as --health-cmd, and the start
+# period as --health-start-period.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD ["/usr/local/bin/divbast-seerr", "health"]
 USER 65532:65532
-# The server itself, as PID 1: the image has no state to prepare and no
-# environment to read, so nothing runs before it
+# Migrations, Next's directory and the SQLite fallback are relative to it
+WORKDIR /app
+# PID 1 runs Seerr's Node, passes a stop on to it as SIGTERM, and collects
+# every process that ends in the container.
 ENTRYPOINT ["/usr/local/bin/divbast-seerr", "serve"]

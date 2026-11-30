@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Stands in for chroot in checks_test.go's check-runtime tests, for
+# `chroot ROOT /lib/ld-linux-aarch64.so.1 --list MODULE` alone: the
+# runtime's loader listing what MODULE loads. Each module under ROOT is a
+# file holding the answer itself; testdata/runtime/list-*.txt are what
+# that loader printed for the three modules in the image's tree. A file
+# whose first line is "exit N" prints the rest to stderr and exits N, as
+# the loader does on a module it cannot load.
+set -euo pipefail
+
+if (($# != 4)) || [[ "${2}" != /lib/ld-linux-aarch64.so.1 || "${3}" != --list ]]; then
+	echo "stub chroot: no answer for ${*}" >&2
+	exit 2
+fi
+answer="${1}${4}"
+first=$(head -n 1 "${answer}")
+if [[ "${first}" =~ ^exit\ ([0-9]+)$ ]]; then
+	tail -n +2 "${answer}" >&2
+	exit "${BASH_REMATCH[1]}"
+fi
+cat "${answer}"

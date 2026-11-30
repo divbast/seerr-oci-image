@@ -117,3 +117,63 @@ func TestPnpmProblems(t *testing.T) {
 		}
 	}
 }
+
+var (
+	runtimeNode   = regexp.MustCompile(`(?m)^ARG RUNTIME_IMAGE=dhi\.io/node:(\S+)-debian13@sha256:[0-9a-f]{64}$`)
+	toolchainNode = regexp.MustCompile(`(?m)^FROM dhi\.io/node:(\S+)-debian13-dev@sha256:[0-9a-f]{64} AS toolchain$`)
+)
+
+// nodeProblem says why the runtime's Node is not the toolchain's, or ""
+// when it is.
+func nodeProblem(containerfile string) string {
+	runtime := runtimeNode.FindStringSubmatch(containerfile)
+	toolchain := toolchainNode.FindStringSubmatch(containerfile)
+	switch {
+	case runtime == nil:
+		return "the Containerfile has no ARG RUNTIME_IMAGE=dhi.io/node:<version>-debian13@sha256:<digest>"
+	case toolchain == nil:
+		return "the Containerfile's toolchain stage is not FROM dhi.io/node:<version>-debian13-dev@sha256:<digest>"
+	case runtime[1] != toolchain[1]:
+		return "the runtime runs Node " + runtime[1] + " and the toolchain " + toolchain[1] +
+			": the native modules are built against the toolchain's headers and loaded by the runtime's Node, so move the two images together"
+	}
+	return ""
+}
+
+// TestRuntimeIsToolchainsNode checks the runtime image is the same Node
+// release as the toolchain's, whose headers the native modules are built
+// against. Renovate moves the two in one group, which a release DHI
+// publishes for one image before the other would split.
+func TestRuntimeIsToolchainsNode(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../Containerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := nodeProblem(string(data)); p != "" {
+		t.Error(p)
+	}
+}
+
+// TestNodeProblem checks a runtime on another Node release, or either
+// image unpinned, fails.
+func TestNodeProblem(t *testing.T) {
+	t.Parallel()
+	digest := "@sha256:" + strings.Repeat("a", 64)
+	file := func(runtime, toolchain string) string {
+		return "ARG RUNTIME_IMAGE=dhi.io/node:" + runtime + "\nFROM dhi.io/node:" + toolchain + " AS toolchain\n"
+	}
+	for _, c := range []struct {
+		name, file, want string
+	}{
+		{"the same", file("22.23.5-debian13"+digest, "22.23.5-debian13-dev"+digest), ""},
+		{"another patch", file("22.23.6-debian13"+digest, "22.23.5-debian13-dev"+digest), "the runtime runs Node 22.23.6 and the toolchain 22.23.5"},
+		{"runtime by tag alone", file("22.23.5-debian13", "22.23.5-debian13-dev"+digest), "no ARG RUNTIME_IMAGE"},
+		{"toolchain by tag alone", file("22.23.5-debian13"+digest, "22.23.5-debian13-dev"), "toolchain stage is not FROM"},
+	} {
+		got := nodeProblem(c.file)
+		if c.want == "" && got != "" || !strings.Contains(got, c.want) {
+			t.Errorf("%s: problem %q, want %q", c.name, got, c.want)
+		}
+	}
+}
