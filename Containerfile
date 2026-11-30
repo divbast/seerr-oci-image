@@ -133,8 +133,9 @@ RUN retry() { \
 # check, sqlite3's from GitHub. The native modules are built from source
 # instead. --ignore-pnpmfile keeps pnpm from loading a .pnpmfile.cjs, whose
 # hooks would run with the network on; Seerr has none, and test/upstream
-# fails if one, or a pnpm-workspace.yaml, appears. sqlite3's package carries no binary, so one there means an
-# install script ran.
+# fails if one appears, and on any pnpm-workspace.yaml setting it does not
+# know to be safe. sqlite3's package carries no binary, so one there means
+# an install script ran.
 FROM toolchain AS deps
 COPY --from=fetch /app /app
 WORKDIR /app
