@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-// Package build tests the script the Containerfile runs inside its build
-// stage, check-committag.sh, against fixture trees shaped as next build
-// leaves Seerr's, and sees every way it can fail fail.
+// Package build tests the scripts the Containerfile runs inside its build
+// stages against fixture trees: check-committag.sh against trees shaped as
+// next build leaves Seerr's, check-native.sh, check-links.sh and
+// check-libvips-version.sh against trees shaped as the native stage leaves
+// /app, and check-sharp-links.sh against stub readelf and nm answering with
+// what GNU binutils printed for the sharp module built there. It sees every
+// way each can fail fail.
 package build
 
 import (
@@ -30,13 +34,20 @@ type result struct {
 // alone of its environment.
 func checkCommittag(t *testing.T, args ...string) result {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "./check-committag.sh", args...) //nolint:gosec // G204: the script is this package's own
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	return run(t, "check-committag", os.Getenv("PATH"), args...)
+}
+
+// run runs ./<script>.sh with args, with path as its PATH and nothing else
+// of the host's environment.
+func run(t *testing.T, script, path string, args ...string) result {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "./"+script+".sh", args...) //nolint:gosec // G204: the script is one of this package's own
+	cmd.Env = []string{"PATH=" + path}
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
-			t.Fatalf("check-committag.sh: %v", err)
+			t.Fatalf("%s.sh: %v", script, err)
 		}
 	}
 	return result{code: cmd.ProcessState.ExitCode(), stdout: stdout.String(), stderr: stderr.String()}
@@ -157,6 +168,422 @@ func TestCommittagMissingFiles(t *testing.T) {
 		t.Errorf("an unreadable chunk: exit %d, stderr:\n%s", r.code, r.stderr)
 	}
 	if r := checkCommittag(t); r.code != 2 {
+		t.Errorf("no argument: exit %d, want 2", r.code)
+	}
+}
+
+// The three modules the native stage builds, where it builds them, under
+// the /app it leaves.
+const (
+	bcryptDir = "node_modules/.pnpm/bcrypt@6.0.0/node_modules/bcrypt"
+	sqliteDir = "node_modules/.pnpm/sqlite3@6.0.1/node_modules/sqlite3"
+	sharpDir  = "node_modules/.pnpm/sharp@0.35.5_@types+node@22.19.0/node_modules/sharp"
+	bcryptMod = bcryptDir + "/build/Release/bcrypt_lib.node"
+	sqliteMod = sqliteDir + "/build/Release/node_sqlite3.node"
+	sharpMod  = sharpDir + "/src/build/Release/sharp-linux-arm64-0.35.5.node"
+)
+
+// link makes a symbolic link at path to target, making its directory.
+func link(t *testing.T, target, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// nativeApp writes a tree as the native stage leaves /app: the three
+// modules built, each package's sources beside them, pnpm's links from
+// node_modules and from Turbopack's .next/node_modules into the store,
+// and returns its path.
+func nativeApp(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, f := range []string{
+		bcryptDir + "/binding.gyp", bcryptMod,
+		sqliteDir + "/binding.gyp", sqliteDir + "/lib/sqlite3.js", sqliteMod,
+		sharpDir + "/src/binding.gyp", sharpDir + "/dist/sharp.cjs", sharpMod,
+		"node_modules/.pnpm/@img+colour@1.1.0/node_modules/@img/colour/package.json",
+		"node_modules/.pnpm/axios@1.21.0/node_modules/axios/package.json",
+		"dist/index.js",
+	} {
+		write(t, under(dir, f), "")
+	}
+	link(t, ".pnpm/bcrypt@6.0.0/node_modules/bcrypt", filepath.Join(dir, "node_modules", "bcrypt"))
+	link(t, ".pnpm/sharp@0.35.5_@types+node@22.19.0/node_modules/sharp", filepath.Join(dir, "node_modules", "sharp"))
+	link(t, "../../../@img+colour@1.1.0/node_modules/@img/colour", under(dir, sharpDir+"/../@img/colour"))
+	link(t, "../../node_modules/.pnpm/axios@1.21.0/node_modules/axios", filepath.Join(dir, ".next", "node_modules", "axios-f53bf7abae01b0ef"))
+	return dir
+}
+
+// TestCheckNativePasses checks the tree the native stage should leave
+// passes, naming the three modules.
+func TestCheckNativePasses(t *testing.T) {
+	t.Parallel()
+	r := run(t, "check-native", os.Getenv("PATH"), nativeApp(t))
+	if r.code != 0 {
+		t.Fatalf("exit %d, want 0; stderr:\n%s", r.code, r.stderr)
+	}
+	for _, mod := range []string{bcryptMod, sqliteMod, sharpMod} {
+		if !strings.Contains(r.stdout, mod) {
+			t.Errorf("stdout does not name %s:\n%s", mod, r.stdout)
+		}
+	}
+}
+
+// TestCheckNativeRefusesPrebuild checks a prebuilt module left in a
+// prebuilds directory fails, listing both.
+func TestCheckNativeRefusesPrebuild(t *testing.T) {
+	t.Parallel()
+	dir := nativeApp(t)
+	write(t, filepath.Join(dir, bcryptDir, "prebuilds", "linux-x64", "x.node"), "")
+	r := run(t, "check-native", os.Getenv("PATH"), dir)
+	if r.code != 1 {
+		t.Fatalf("exit %d, want 1; stdout:\n%s", r.code, r.stdout)
+	}
+	for _, want := range []string{
+		"ERROR: a native module not built here: " + bcryptDir + "/prebuilds/linux-x64/x.node",
+		"ERROR: a prebuilds directory: " + bcryptDir + "/prebuilds",
+	} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("stderr does not say %q:\n%s", want, r.stderr)
+		}
+	}
+}
+
+// TestCheckNativeFails checks each other thing the native stage must not
+// leave fails, naming it. Each case writes the file at add, links link[1]
+// to link[0], or deletes remove, each a path under the tree.
+func TestCheckNativeFails(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		add, remove string
+		link        [2]string
+		want        string
+	}{
+		"another package's module": {
+			add:  "node_modules/.pnpm/x@1.0.0/node_modules/x/x.node",
+			want: "a native module not built here: node_modules/.pnpm/x@1.0.0/node_modules/x/x.node",
+		},
+		"a second sharp module": {
+			add:  sharpDir + "/src/build/Release/sharp-linux-x64-0.35.5.node",
+			want: "2 sharp modules built",
+		},
+		"no sqlite3 module": {
+			remove: sqliteMod,
+			want:   "0 sqlite3 modules built",
+		},
+		"an @img package": {
+			add:  "node_modules/.pnpm/@img+sharp-libvips-linux-arm64@1.3.4/node_modules/@img/sharp-libvips-linux-arm64/package.json",
+			want: "a prebuilt sharp package: node_modules/.pnpm/@img+sharp-libvips-linux-arm64@1.3.4",
+		},
+		"a link to an @img package": {
+			link: [2]string{
+				"../../../@img+sharp-linux-arm64@0.35.5/node_modules/@img/sharp-linux-arm64",
+				"node_modules/.pnpm/sharp@0.35.5_@types+node@22.19.0/node_modules/@img/sharp-linux-arm64",
+			},
+			want: "a prebuilt sharp package: node_modules/.pnpm/sharp@0.35.5_@types+node@22.19.0/node_modules/@img/sharp-linux-arm64",
+		},
+		"an object file": {
+			add:  bcryptDir + "/build/Release/obj.target/bcrypt_lib/src/bcrypt.o",
+			want: "left by the build: " + bcryptDir + "/build/Release/obj.target",
+		},
+		"node-gyp's Makefile": {
+			add:  sharpDir + "/src/build/Makefile",
+			want: "left by the build: " + sharpDir + "/src/build/Makefile",
+		},
+		"sqlite3's bundled SQLite": {
+			add:  sqliteDir + "/deps/sqlite-autoconf-3520000.tar.gz",
+			want: "sqlite3's bundled SQLite is still there: " + sqliteDir + "/deps",
+		},
+		"another package's binding.gyp": {
+			add:  "node_modules/.pnpm/y@2.0.0/node_modules/y/binding.gyp",
+			want: "a package with native sources not built here: node_modules/.pnpm/y@2.0.0/node_modules/y/binding.gyp",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := nativeApp(t)
+			if c.add != "" {
+				write(t, under(dir, c.add), "")
+			}
+			if c.link[1] != "" {
+				link(t, c.link[0], under(dir, c.link[1]))
+			}
+			if c.remove != "" {
+				if err := os.Remove(under(dir, c.remove)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := run(t, "check-native", os.Getenv("PATH"), dir)
+			if r.code != 1 {
+				t.Errorf("exit %d, want 1; stdout:\n%s", r.code, r.stdout)
+			}
+			if !strings.Contains(r.stderr, "ERROR: ") || !strings.Contains(r.stderr, c.want) {
+				t.Errorf("stderr does not say %q:\n%s", c.want, r.stderr)
+			}
+		})
+	}
+	if r := run(t, "check-native", os.Getenv("PATH")); r.code != 2 {
+		t.Errorf("no argument: exit %d, want 2", r.code)
+	}
+}
+
+// under is the path rel, written with slashes, under dir.
+func under(dir, rel string) string {
+	return filepath.Join(dir, filepath.FromSlash(rel))
+}
+
+// TestCheckLinksPasses checks a tree whose links all resolve inside it
+// passes.
+func TestCheckLinksPasses(t *testing.T) {
+	t.Parallel()
+	r := run(t, "check-links", os.Getenv("PATH"), nativeApp(t))
+	if r.code != 0 {
+		t.Fatalf("exit %d, want 0; stderr:\n%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "check-links: 4 links") {
+		t.Errorf("stdout:\n%s", r.stdout)
+	}
+}
+
+// TestCheckLinksDangling checks a link that resolves to nothing, or to
+// something outside the tree, fails, naming it, as a tree without a
+// .next/node_modules does.
+func TestCheckLinksDangling(t *testing.T) {
+	t.Parallel()
+	outside := t.TempDir()
+	for name, c := range map[string]struct {
+		target, path, want string
+	}{
+		"dangling in node_modules": {
+			"../../../@img+sharp-linux-arm64@0.35.5/node_modules/@img/sharp-linux-arm64",
+			"node_modules/.pnpm/sharp@0.35.5_@types+node@22.19.0/node_modules/@img/sharp-linux-arm64",
+			"resolves to nothing: node_modules/.pnpm/sharp@0.35.5_@types+node@22.19.0/node_modules/@img/sharp-linux-arm64",
+		},
+		"dangling in .next/node_modules": {
+			"../../node_modules/.pnpm/typescript@5.4.5/node_modules/typescript",
+			".next/node_modules/typescript-1a2b3c4d5e6f7a8b",
+			"resolves to nothing: .next/node_modules/typescript-1a2b3c4d5e6f7a8b",
+		},
+		"absolute, outside": {
+			outside,
+			"node_modules/outside",
+			"resolves outside",
+		},
+		"relative, outside": {
+			"../../..",
+			".next/node_modules/up",
+			"resolves outside",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := nativeApp(t)
+			link(t, c.target, under(dir, c.path))
+			r := run(t, "check-links", os.Getenv("PATH"), dir)
+			if r.code != 1 {
+				t.Errorf("exit %d, want 1; stdout:\n%s", r.code, r.stdout)
+			}
+			if !strings.Contains(r.stderr, "ERROR: ") || !strings.Contains(r.stderr, c.want) {
+				t.Errorf("stderr does not say %q:\n%s", c.want, r.stderr)
+			}
+		})
+	}
+	dir := nativeApp(t)
+	if err := os.RemoveAll(filepath.Join(dir, ".next", "node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(t, "check-links", os.Getenv("PATH"), dir); r.code != 1 || !strings.Contains(r.stderr, "is not a directory") {
+		t.Errorf("no .next/node_modules: exit %d, stderr:\n%s", r.code, r.stderr)
+	}
+	if r := run(t, "check-links", os.Getenv("PATH")); r.code != 2 {
+		t.Errorf("no argument: exit %d, want 2", r.code)
+	}
+}
+
+// sharpModule writes a stand-in for sharp's module, for the stub readelf
+// and nm in testdata/stubs: a file naming a directory of their answers,
+// testdata/sharp's with edit applied to each, and returns its path.
+func sharpModule(t *testing.T, edit func(readelf, nm string) (string, string)) string {
+	t.Helper()
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join("testdata", "sharp", name)) //nolint:gosec // G304: the test's own testdata
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	readelf, nm := edit(read("readelf-d.txt"), read("nm-D.txt"))
+	answers := t.TempDir()
+	if readelf != "" {
+		write(t, filepath.Join(answers, "readelf-d.txt"), readelf)
+	}
+	if nm != "" {
+		write(t, filepath.Join(answers, "nm-D.txt"), nm)
+	}
+	path := filepath.Join(t.TempDir(), "sharp-linux-arm64-0.35.5.node")
+	write(t, path, answers)
+	return path
+}
+
+// checkSharpLinks runs ./check-sharp-links.sh on module, with the stubs
+// in testdata/stubs found as readelf and nm before the host's own tools.
+func checkSharpLinks(t *testing.T, args ...string) result {
+	t.Helper()
+	bin := t.TempDir()
+	for _, tool := range []string{"readelf", "nm"} {
+		stub, err := filepath.Abs(filepath.Join("testdata", "stubs", tool+".sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		link(t, stub, filepath.Join(bin, tool))
+	}
+	return run(t, "check-sharp-links", bin+string(os.PathListSeparator)+os.Getenv("PATH"), args...)
+}
+
+// needed is a NEEDED line as GNU readelf -d prints it.
+func needed(lib string) string {
+	return " 0x0000000000000001 (NEEDED)             Shared library: [" + lib + "]\n"
+}
+
+// TestCheckSharpLinksPasses checks the module as the native stage built
+// it passes.
+func TestCheckSharpLinksPasses(t *testing.T) {
+	t.Parallel()
+	r := checkSharpLinks(t, sharpModule(t, func(readelf, nm string) (string, string) { return readelf, nm }))
+	if r.code != 0 {
+		t.Fatalf("exit %d, want 0; stderr:\n%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "libvips-cpp.so.42 libvips.so.42 libstdc++.so.6 libgcc_s.so.1 libc.so.6") {
+		t.Errorf("stdout:\n%s", r.stdout)
+	}
+}
+
+// TestCheckSharpLinks checks a module that would bring a GLib of its own,
+// by linking one or by defining GLib's functions itself, fails, as one
+// that would not find the carrier's libvips does.
+func TestCheckSharpLinks(t *testing.T) {
+	t.Parallel()
+	libvips := needed("libvips.so.42")
+	for name, c := range map[string]struct {
+		edit func(readelf, nm string) (string, string)
+		want string
+	}{
+		"needs libglib-2.0.so.0": {
+			func(readelf, nm string) (string, string) {
+				return strings.Replace(readelf, libvips, libvips+needed("libglib-2.0.so.0"), 1), nm
+			},
+			"needs libglib-2.0.so.0",
+		},
+		"defines g_type_register_static": {
+			func(readelf, nm string) (string, string) {
+				return readelf, nm + "00000000000a1b20 T g_type_register_static\n"
+			},
+			"defines GLib's g_type_register_static",
+		},
+		"defines another GLib function": {
+			func(readelf, nm string) (string, string) {
+				return readelf, nm + "00000000000a1c40 T g_object_unref\n"
+			},
+			"defines GLib's g_object_unref",
+		},
+		"does not need libvips.so.42": {
+			func(readelf, nm string) (string, string) {
+				return strings.Replace(readelf, libvips, "", 1), nm
+			},
+			"does not need libvips.so.42",
+		},
+		"another runpath": {
+			func(readelf, nm string) (string, string) {
+				return strings.Replace(readelf, "[/usr/local/lib/libvips]", "[/opt/libvips/lib]", 1), nm
+			},
+			`its RUNPATH is "/opt/libvips/lib"`,
+		},
+		"an RPATH": {
+			func(readelf, nm string) (string, string) {
+				return strings.Replace(readelf, "(RUNPATH)            Library runpath", "(RPATH)              Library rpath", 1), nm
+			},
+			"has an RPATH",
+		},
+		"not ELF": {
+			func(string, string) (string, string) { return "", "" },
+			"readelf cannot read",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := checkSharpLinks(t, sharpModule(t, c.edit))
+			if r.code != 1 {
+				t.Errorf("exit %d, want 1; stdout:\n%s", r.code, r.stdout)
+			}
+			if !strings.Contains(r.stderr, "ERROR: ") || !strings.Contains(r.stderr, c.want) {
+				t.Errorf("stderr does not say %q:\n%s", c.want, r.stderr)
+			}
+		})
+	}
+	if r := checkSharpLinks(t); r.code != 2 {
+		t.Errorf("no argument: exit %d, want 2", r.code)
+	}
+}
+
+// libvipsVersion runs ./check-libvips-version.sh on a sharp package.json
+// whose config.libvips is config and a vips.pc whose Version is version,
+// with nothing written for an empty one.
+func libvipsVersion(t *testing.T, config, version string) result {
+	t.Helper()
+	dir := t.TempDir()
+	pkg := `{
+  "name": "sharp",
+  "version": "0.35.5",
+  "keywords": [
+    "libvips",
+    "vips"
+  ],
+  "config": {
+` + config + `
+  }
+}
+`
+	write(t, filepath.Join(dir, "package.json"), pkg)
+	pc := "prefix=${pcfiledir}/../..\n\nName: vips\nDescription: Image processing library\n"
+	if version != "" {
+		pc += "Version: " + version + "\n"
+	}
+	write(t, filepath.Join(dir, "vips.pc"), pc+"Libs: -L${libdir} -lvips\n")
+	return run(t, "check-libvips-version", os.Getenv("PATH"), filepath.Join(dir, "package.json"), filepath.Join(dir, "vips.pc"))
+}
+
+// TestCheckLibvipsVersion checks a carrier at or above sharp's minimum
+// passes, and one below it, compared by number, fails, saying which to
+// move first, as a minimum or a Version it cannot read does.
+func TestCheckLibvipsVersion(t *testing.T) {
+	t.Parallel()
+	const minimum = `    "libvips": ">=8.18.7"`
+	for _, version := range []string{"8.18.7", "8.18.8", "8.19.0", "9.0.0"} {
+		if r := libvipsVersion(t, minimum, version); r.code != 0 {
+			t.Errorf("libvips %s: exit %d, want 0; stderr:\n%s", version, r.code, r.stderr)
+		}
+	}
+	for _, c := range []struct {
+		config, version, want string
+	}{
+		{minimum, "8.18.6", "sharp 0.35.5 needs libvips 8.18.7; move native-tools' libvips:seerr first"},
+		{minimum, "8.9.99", "sharp 0.35.5 needs libvips 8.18.7; move native-tools' libvips:seerr first"},
+		{minimum, "7.99.99", "sharp 0.35.5 needs libvips 8.18.7; move native-tools' libvips:seerr first"},
+		{`    "libvips": "^8.18.7"`, "8.18.7", `config.libvips is not ">=X.Y.Z"`},
+		{`    "other": ">=8.18.7"`, "8.18.7", `config.libvips is not ">=X.Y.Z"`},
+		{minimum, "", "has no Version: X.Y.Z"},
+		{minimum, "8.18", "has no Version: X.Y.Z"},
+	} {
+		r := libvipsVersion(t, c.config, c.version)
+		if r.code != 1 || !strings.Contains(r.stderr, "ERROR: ") || !strings.Contains(r.stderr, c.want) {
+			t.Errorf("%s against %q: exit %d, want 1 saying %q; stderr:\n%s", c.config, c.version, r.code, c.want, r.stderr)
+		}
+	}
+	if r := run(t, "check-libvips-version", os.Getenv("PATH")); r.code != 2 {
 		t.Errorf("no argument: exit %d, want 2", r.code)
 	}
 }

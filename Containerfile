@@ -175,6 +175,125 @@ RUN --network=none COMMIT_TAG="${SEERR_COMMIT}" node /opt/pnpm/bin/pnpm.cjs buil
     && printf '{"commitTag": "%s"}\n' "${SEERR_COMMIT}" >committag.json \
     && check-committag /app
 
+# Seerr's three native modules, built from source with no network, by the
+# node-gyp Seerr's lockfile gives it, against the headers of the image's
+# own Node (--nodedir=/usr), so node-gyp downloads none:
+#   - bcrypt, from its own sources; its prebuilt modules, in prebuilds/,
+#     are deleted;
+#   - sqlite3, against DHI's libsqlite3 (--sqlite=/usr, which its
+#     binding.gyp reads as the prefix of the include and lib directories);
+#     its bundled SQLite, in deps/, is deleted;
+#   - sharp, against libvips from divbast's carrier, by tag and digest:
+#     its global-libvips build (SHARP_FORCE_GLOBAL_LIBVIPS), which reads
+#     the carrier's vips-cpp.pc and glib-2.0.pc, with RUNPATH
+#     /usr/local/lib/libvips, where the runtime holds the carrier's /lib.
+#     It goes where sharp's loader looks first,
+#     src/build/Release/sharp-<platform>-<version>.node, and every
+#     @img/sharp-* package, sharp's prebuilt modules and libvips, is
+#     deleted. build/check-libvips-version.sh first fails a sharp that
+#     needs a newer libvips than the carrier's. The carrier, whole, stays
+#     at /opt/libvips, for the runtime to copy its /lib from. Of each
+#     build directory only the module is kept.
+FROM build AS native
+COPY --from=ghcr.io/divbast/libvips:seerr@sha256:b463cce9af131cc087397efb4c974b6482e113e6030f3f4da027bed5baa58369 / /opt/libvips/
+COPY build/check-libvips-version.sh /usr/local/bin/check-libvips-version
+COPY build/check-native.sh /usr/local/bin/check-native
+COPY build/check-sharp-links.sh /usr/local/bin/check-sharp-links
+COPY build/check-links.sh /usr/local/bin/check-links
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN --network=none gyp=(node /app/node_modules/node-gyp/bin/node-gyp.js rebuild --nodedir=/usr --jobs=max); \
+    keep() { \
+        mv "${1}/Release/${2}" "/tmp/${2}"; \
+        rm -rf "${1}"; \
+        install -d "${1}/Release"; \
+        mv "/tmp/${2}" "${1}/Release/${2}"; \
+    }; \
+    bcrypt=$(realpath node_modules/bcrypt); \
+    sqlite3=$(realpath node_modules/sqlite3); \
+    sharp=$(realpath node_modules/sharp); \
+    check-libvips-version "${sharp}/package.json" /opt/libvips/lib/pkgconfig/vips.pc; \
+    "${gyp[@]}" --directory="${bcrypt}"; \
+    keep "${bcrypt}/build" bcrypt_lib.node; \
+    rm -rf "${bcrypt}/prebuilds"; \
+    "${gyp[@]}" --directory="${sqlite3}" --sqlite=/usr; \
+    keep "${sqlite3}/build" node_sqlite3.node; \
+    rm -rf "${sqlite3}/deps"; \
+    PKG_CONFIG_PATH=/opt/libvips/lib/pkgconfig SHARP_FORCE_GLOBAL_LIBVIPS=1 \
+        LDFLAGS=-Wl,-rpath,/usr/local/lib/libvips "${gyp[@]}" --directory="${sharp}/src"; \
+    module=$(basename "${sharp}"/src/build/Release/sharp-*.node); \
+    keep "${sharp}/src/build" "${module}"
+
+# The runtime tree, pruned as upstream's image prunes it, with no network:
+#   - pnpm prune --prod drops the development dependencies the build
+#     needed, as upstream's image holds only a production install;
+#   - then upstream's list: @next/swc, only for next build; @swc/core,
+#     ts-node and typescript, which typeorm lists as optional peers and
+#     Seerr never loads; the parts of ace-builds, country-flag-icons and
+#     @heroicons Seerr never imports; every source map, in node_modules
+#     and in .next; .next/cache, the build's own; src and server, the
+#     sources dist and .next were built from;
+#   - the musl builds, which pnpm installs beside the glibc ones;
+#   - and the @img/sharp-* packages.
+# A package deleted from pnpm's store leaves its links behind, so each
+# link into one is deleted with it; any other link that resolves to
+# nothing fails build/check-links.sh. Then build/check-native.sh fails any
+# native code but the three modules built above, and
+# build/check-sharp-links.sh fails a sharp that would bring a GLib of its
+# own. Last, each module runs: sharp, through its RUNPATH, reports the
+# carrier's libvips, bcrypt hashes and checks a password, and sqlite3
+# reports DHI's SQLite.
+RUN --network=none npm_config_offline=true npm_config_store_dir=/pnpm/store \
+        node /opt/pnpm/bin/pnpm.cjs prune --prod --ignore-scripts; \
+    removed=(); \
+    for dir in node_modules/.pnpm/{@img+sharp-*,@next+swc-*,@swc+core*,ts-node@*,typescript@*,*-linuxmusl-*,*-musl@*}; do \
+        if [[ -e "${dir}" ]]; then \
+            removed+=("${dir##*/}"); \
+            rm -rf "${dir}"; \
+        fi; \
+    done; \
+    links=$(find node_modules -type l); \
+    while IFS= read -r path; do \
+        [[ -n "${path}" && ! -e "${path}" ]] || continue; \
+        target=/$(readlink "${path}")/; \
+        for dir in "${removed[@]}"; do \
+            if [[ "${target}" == */"${dir}"/* ]]; then \
+                rm "${path}"; \
+                break; \
+            fi; \
+        done; \
+    done <<<"${links}"; \
+    find node_modules/.pnpm \
+        \( -path '*/node_modules/ace-builds/src' \
+        -o -path '*/node_modules/ace-builds/src-min' \
+        -o -path '*/node_modules/ace-builds/src-noconflict' \
+        -o -path '*/node_modules/country-flag-icons/react' \
+        -o -path '*/node_modules/country-flag-icons/string' \
+        -o -path '*/node_modules/country-flag-icons/1x1' \
+        -o -path '*/node_modules/@heroicons/react/16' \) \
+        -prune -exec rm -rf {} +; \
+    find node_modules .next -type f -name '*.map' -delete; \
+    rm -rf .next/cache src server; \
+    check-links /app; \
+    check-native /app; \
+    module=$(echo node_modules/sharp/src/build/Release/sharp-*.node); \
+    check-sharp-links "${module}"; \
+    ln -s /opt/libvips/lib /usr/local/lib/libvips; \
+    vips=$(node -p "require('sharp').versions.vips"); \
+    carrier=$(PKG_CONFIG_PATH=/opt/libvips/lib/pkgconfig pkg-config --modversion vips); \
+    if [[ "${vips}" != "${carrier}" ]]; then \
+        echo "ERROR: sharp loads libvips ${vips}, not the carrier's ${carrier}" >&2; \
+        exit 1; \
+    fi; \
+    node -e "const b = require('bcrypt'); const h = b.hashSync('x', 4); if (!b.compareSync('x', h) || b.compareSync('y', h)) { process.exit(1); }"; \
+    sqlite=$(node -e "new (require('sqlite3').Database)(':memory:').get('select sqlite_version() as v', (e, r) => { if (e) { throw e; } console.log(r.v); })"); \
+    dhi=$(dpkg-query --show --showformat='${Version}' libsqlite3-0); \
+    if [[ "${sqlite}" != "${dhi%%-*}" ]]; then \
+        echo "ERROR: sqlite3 runs SQLite ${sqlite}, not DHI's libsqlite3-0 ${dhi}" >&2; \
+        exit 1; \
+    fi; \
+    rm /usr/local/lib/libvips; \
+    echo "native: sharp with libvips ${vips}, bcrypt, and sqlite3 with SQLite ${sqlite}"
+
 # The image's own command: PID 1 around Seerr's Node, and the
 # HEALTHCHECK's probe. Static, on the standard library alone, from Docker
 # Hardened Images' Go, by digest. It carries Seerr's version. Only the
