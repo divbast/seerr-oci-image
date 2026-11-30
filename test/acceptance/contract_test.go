@@ -24,6 +24,10 @@ const (
 	appPort = 8080
 	// configDir is Seerr's directory, CONFIG_DIRECTORY, a volume.
 	configDir = "/config"
+	// startPeriod is the image's HEALTHCHECK start period: how long a
+	// start may take before a failed check counts, and how long the suite
+	// waits for one.
+	startPeriod = 60 * time.Second
 )
 
 // binary is the image's command: PID 1, the health check, and the
@@ -53,8 +57,9 @@ func TestContract(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
 	contract.Run(t, &contract.Config{
-		Image:      image,
-		AppPort:    appPort,
+		Image:   image,
+		AppPort: appPort,
+		// Health is on the app port: Seerr's public settings
 		HealthPort: 0,
 		HealthPath: healthPath,
 		TmpfsSize:  tmpfsSize,
@@ -65,7 +70,7 @@ func TestContract(t *testing.T) {
 			Test:        slices.Concat([]string{"CMD"}, healthCmd),
 			Interval:    30 * time.Second,
 			Timeout:     10 * time.Second,
-			StartPeriod: 60 * time.Second,
+			StartPeriod: startPeriod,
 			Retries:     3,
 		},
 		Mounts: func(tb testing.TB) []harness.Mount {

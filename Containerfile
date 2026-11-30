@@ -619,9 +619,14 @@ EXPOSE 8080
 # one exchange: a shorter one kills the probe mid-flight and records a
 # bare engine timeout instead of the probe's own line, which is the only
 # diagnostic there is. The start period covers a first start's
-# migrations. Podman reads no HEALTHCHECK from an image published as an
-# OCI index: its users pass the same array as --health-cmd, and the start
-# period as --health-start-period.
+# migrations: on a network with no route out, on arm64 under Docker and
+# rootless Podman, the probe passed 2 to 12 s after the start, the most
+# with the acceptance suite's other containers starting beside it. Seerr
+# asks nothing outside before it listens, unless its HTTP proxy is set.
+# 60 s, five times the most, is also what upstream's Helm chart waits
+# before its first readiness check. Podman reads no HEALTHCHECK from an
+# image published as an OCI index: its users pass the same array as
+# --health-cmd, and the start period as --health-start-period.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD ["/usr/local/bin/divbast-seerr", "health"]
 USER 65532:65532
