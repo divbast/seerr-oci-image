@@ -18,7 +18,7 @@ on:
     # main moved since the commit the published :latest was built from, so
     # users see at most one new image a day however many merges land. It
     # also checks whether something outside this repository has changed: the
-    # runner images, or the vulnerability database the scan reads, so a new
+    # runner images, or the scanner's database the scan reads, so a new
     # advisory against the pinned image shows within a day rather than a
     # week. 22:21 UTC is 09:21 in Melbourne under daylight saving, 08:21
     # outside it: 14 minutes after the Bazarr image's slot. GitHub

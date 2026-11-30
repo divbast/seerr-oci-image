@@ -283,6 +283,9 @@ naming what 65532 cannot write. Seerr keeps its settings, its
 database, its users and its connections to your media server, Radarr and
 Sonarr.
 
+- Upstream's image keeps an empty file named `DOCKER` in its config
+  folder, which only makes Seerr's setup page warn that no volume is
+  mounted. Delete it from the folder, if it is there.
 - A `/config` from Overseerr works the same way: Seerr moves its
   settings and database over at the first start, and logs `Overseerr to
   Seerr migration completed successfully`.

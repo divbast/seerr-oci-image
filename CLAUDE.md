@@ -75,8 +75,10 @@ is a breaking change.
   8080, a `/config` that is missing or has nothing mounted on it (read
   from `/proc/self/mountinfo`), and a `/config` 65532 cannot write; then,
   with access(2), each entry Seerr writes that already exists
-  (`settings.json`, `db/` and its three SQLite files, `logs/` and every
-  entry in it, the image caches, `cache/next`, `anime-list.xml`, `tmp/`),
+  (`settings.json`, `settings.old.json`, which Seerr's settings
+  migrator writes at every start, `settings.json.tmp`, `db/` and its
+  three SQLite files, `logs/` and every entry in it, the image caches,
+  `cache/next`, `anime-list.xml`, `tmp/`),
   so a carried-over `/config` whose top folder alone is 65532's stops at
   once with one line naming the path and the `chown` to run. It creates
   `/config/tmp` and `/config/cache/next`, empties `/config/tmp`, replaces
@@ -106,7 +108,11 @@ on arm64, under Docker and rootless Podman:
   what upstream's Helm chart waits
 - Stops, 20 a run: PID 1 exited at most 0.4 s after the stop under
   Docker, 0.9 s under rootless Podman; about 30 ms alone. `StopBound`,
-  5 s, leaves five times that, and 5 s under the engines' 10 s default
+  5 s, leaves five times that, and 5 s under the engines' 10 s default.
+  `TestDockerStop` proves a stop by its exit, 0, which PID 1 gives only
+  when Node ended on the SIGTERM before `StopBound`, and by the next
+  start; the engine's time is logged, and bounded only at 30 s against a
+  hang, since Docker's record of an exit lags under load
 - A `/config` that is uid 1000's, as upstream's image leaves it: exit 1,
   one line, Seerr never started, and no restart. PID 1 refuses within
   milliseconds, as Podman records it; Docker's record of the exit lagged
@@ -226,6 +232,10 @@ on arm64, under Docker and rootless Podman:
   any other key, and text it cannot parse. A Seerr that needs a new key
   needs it read, and added to `safeKeys` with why it is harmless, in that
   Seerr's PR. A `.pnpmfile.cjs` fails too
+- **`.npmrc` is read key by key too**, since `pnpm fetch` reads it with
+  the network on: `engine-strict` alone is let through (`npmrcSafe`).
+  Scripts, registries and their credentials, pnpmfiles, another pnpm, a
+  section, an unreadable line and any unknown key fail, by name
 
 ## Dependency updates
 
@@ -294,7 +304,7 @@ pins where an update must show: RED before the change, GREEN after.
 - **A log check first waits for Seerr's ready line**, so an empty log
   never passes a check that a line is absent
 - **`test/upstream`** runs at lint time, not against an image: it reads
-  `package.json`, `pnpm-workspace.yaml`, `.pnpmfile.cjs` and
+  `package.json`, `pnpm-workspace.yaml`, `.pnpmfile.cjs`, `.npmrc` and
   `.dockerignore` from GitHub at `SEERR_COMMIT`
 - **The fixtures are committed, and their pins never move on their
   own.** `test/fixtures/Containerfile`, which `just fixtures` builds into
