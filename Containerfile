@@ -175,15 +175,17 @@ RUN --network=none COMMIT_TAG="${SEERR_COMMIT}" node /opt/pnpm/bin/pnpm.cjs buil
     && printf '{"commitTag": "%s"}\n' "${SEERR_COMMIT}" >committag.json \
     && check-committag /app
 
-# The newest stable Go, by digest. Only the binary leaves this stage.
-FROM golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS probe
+# The image's own command: PID 1 around Seerr's Node. Static, on the standard library alone, from Docker
+# Hardened Images' Go, by digest. It carries Seerr's version. Only the
+# binary leaves this stage.
+FROM dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS probe
 ARG SEERR_VERSION
 WORKDIR /src
-# go.mod's replace names ./.ci, which the build context leaves out: the app
-# imports nothing from divbast/ci, so Go never looks for it
+# go.mod's replace names ./.ci, which the build context leaves out: the
+# command imports nothing from divbast/ci, so Go never looks for it
 COPY go.mod ./
 COPY cmd/divbast-seerr/ cmd/divbast-seerr/
-COPY internal/ internal/
+COPY internal/supervise/ internal/supervise/
 RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
     go build -trimpath -ldflags="-s -w -X main.version=${SEERR_VERSION}" -o /out/divbast-seerr ./cmd/divbast-seerr
 
