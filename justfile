@@ -65,7 +65,8 @@ lint:
     {{ just_executable() }} ci-fresh actions-check workflow-audit actionlint shell-lint go-lint go-test reuse-lint app-lint pins-check
 
 # The pnpm the Containerfile pins, which must be the one Seerr's
-# package.json names at SEERR_COMMIT, with the registry's sha512
+# package.json names at SEERR_COMMIT, with the registry's sha512, and the
+# Node majors renovate-bounds.json allows, from its engines.node
 pins-check:
     go run ./cmd/divbast-pins -check
 
