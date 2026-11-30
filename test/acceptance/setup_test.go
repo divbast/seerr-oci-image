@@ -220,8 +220,10 @@ type plexDevice struct {
 // servers from plex.tv, and reaches the one it finds; saves the Plex
 // server's settings, which it tests by asking the server for its identity;
 // and syncs the server's libraries. After the wizard's last step, the
-// same account signs in again, Seerr has logged no error, and a wrong
-// token is refused.
+// same account signs in again, Seerr has logged no error since the
+// server was saved, and a wrong token is refused. The sign-in starts
+// Seerr's jobs before the server is set, so a five-minute Plex scan in
+// between fails for want of an address: Seerr's own order, not counted.
 func TestPlexSignIn(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -253,6 +255,10 @@ func TestPlexSignIn(t *testing.T) {
 	}
 	send(tb, s.C, http.MethodPost, "/api/v1/settings/plex", cookie,
 		map[string]any{"ip": "plex", "port": plexPort, "useSsl": false}, http.StatusOK, &plex)
+	// Plex's sign-in started Seerr's jobs before the server was set, and a
+	// five-minute scan in between fails for want of its address: errors
+	// count from here
+	saved := seerrNow(tb, s)
 	harness.Equal(checks, "the Plex settings test saves the server's identity", plexMachineID, plex.MachineID)
 	var libs []library
 	send(tb, s.C, http.MethodPost, "/api/v1/settings/plex/library/sync", cookie, nil, http.StatusOK, &libs)
@@ -261,7 +267,7 @@ func TestPlexSignIn(t *testing.T) {
 
 	send(tb, s.C, http.MethodPost, "/api/v1/auth/plex", nil, map[string]string{"authToken": f.PlexToken}, http.StatusOK, &me)
 	harness.Equal(checks, "the Plex account signs in again as user 1", 1, me.ID)
-	noErrors(tb, s)
+	noErrorsSince(tb, s, saved)
 	wrong, err := inHTTP(tb.Context(), s.C, http.MethodPost, loopbackOrigin+"/api/v1/auth/plex",
 		map[string]string{"Content-Type": "application/json"}, `{"authToken":"not-the-token"}`)
 	checks.True("a wrong Plex token is refused", err == nil && wrong.Status == http.StatusInternalServerError,

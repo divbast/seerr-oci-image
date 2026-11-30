@@ -71,9 +71,10 @@ func TestUIServed(t *testing.T) {
 
 // logLine is one line of Seerr's log, as its Logs page lists it.
 type logLine struct {
-	Level   string `json:"level"`
-	Label   string `json:"label"`
-	Message string `json:"message"`
+	Timestamp time.Time `json:"timestamp"`
+	Level     string    `json:"level"`
+	Label     string    `json:"label"`
+	Message   string    `json:"message"`
 }
 
 // jobs are Seerr's scheduled jobs once a Jellyfin administrator has set it
