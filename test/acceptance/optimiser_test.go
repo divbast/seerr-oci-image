@@ -107,10 +107,14 @@ func formatOf(b []byte) string {
 }
 
 // sizeOf is the width and height b's header gives: by Go's own decoders
-// for JPEG, PNG and GIF, and from the bitstream's header for WebP, which
-// Go's standard library does not read. A TIFF's it does not read either.
+// for JPEG, PNG and GIF, and from the file's own header for WebP and
+// TIFF, which Go's standard library does not read.
 func sizeOf(b []byte) (w, h int, err error) {
-	if formatOf(b) != "image/webp" {
+	switch formatOf(b) {
+	case "image/tiff":
+		return tiffSize(b)
+	case "image/webp":
+	default:
 		c, _, cerr := image.DecodeConfig(bytes.NewReader(b))
 		return c.Width, c.Height, cerr
 	}
@@ -132,10 +136,49 @@ func sizeOf(b []byte) (w, h int, err error) {
 	return 0, 0, fmt.Errorf("a WebP file with a first chunk %q", b[12:16])
 }
 
+// tiffSize reads the ImageWidth (256) and ImageLength (257) tags of a
+// TIFF file's first IFD, each a SHORT or a LONG, in the file's byte order.
+func tiffSize(b []byte) (w, h int, err error) {
+	if len(b) < 8 {
+		return 0, 0, errors.New("a TIFF file too short for its header")
+	}
+	u16 := func(at int) int { return int(b[at])<<8 | int(b[at+1]) }
+	if b[0] == 'I' {
+		u16 = func(at int) int { return int(b[at]) | int(b[at+1])<<8 }
+	}
+	u32 := func(at int) int { return u16(at)<<16 | u16(at+2) }
+	if b[0] == 'I' {
+		u32 = func(at int) int { return u16(at) | u16(at+2)<<16 }
+	}
+	ifd := u32(4)
+	if ifd+2 > len(b) {
+		return 0, 0, errors.New("a TIFF file whose first IFD is past its end")
+	}
+	for i := range u16(ifd) {
+		e := ifd + 2 + 12*i
+		if e+12 > len(b) {
+			return 0, 0, errors.New("a TIFF file whose first IFD runs past its end")
+		}
+		v := u32(e + 8)
+		if u16(e+2) == 3 { // SHORT: the value's first two bytes
+			v = u16(e + 8)
+		}
+		switch u16(e) {
+		case 256:
+			w = v
+		case 257:
+			h = v
+		}
+	}
+	if w == 0 || h == 0 {
+		return 0, 0, errors.New("a TIFF file with no ImageWidth or ImageLength")
+	}
+	return w, h, nil
+}
+
 // optimised is one optimiser answer a test expects: the fixture, the
 // Accept it is asked with, and the type, width and height it must come
-// back as, a height of 0 left unchecked; a width of 0 is a TIFF, whose
-// size is unread, which must differ from the fixture instead.
+// back as, a height of 0 left unchecked.
 type optimised struct {
 	name, accept, want string
 	width, height      int
@@ -178,17 +221,13 @@ func TestOptimiserFormats(t *testing.T) {
 		{"orient6.jpg", acceptNoWebP, "image/jpeg", 64, 128},
 		{"icc.png", acceptNoWebP, "image/png", 64, 0},
 		{"static.gif", acceptNoWebP, "image/gif", 64, 0},
-		{"still.tiff", acceptNoWebP, "image/tiff", 0, 0},
+		{"still.tiff", acceptNoWebP, "image/tiff", 64, 0},
 		{"still.webp", acceptNoWebP, "image/jpeg", 64, 0},
 		{"still.avif", acceptNoWebP, "image/jpeg", 64, 0},
 	} {
 		what := fmt.Sprintf("%s, Accept %s", c.name, c.accept)
 		typ, b := optimise(tb, s, c.name, c.accept)
 		checks.True(what+": comes back "+c.want, typ == c.want && formatOf(b) == c.want, typ+", "+formatOf(b))
-		if c.width == 0 {
-			checks.True(what+": is not the fixture", !bytes.Equal(b, fixture(tb, c.name)), "")
-			continue
-		}
 		size := "is 64 wide"
 		if c.height != 0 {
 			size += ", and 128 high: turned upright"
@@ -199,8 +238,12 @@ func TestOptimiserFormats(t *testing.T) {
 	}
 
 	_, quantised := optimise(tb, s, "icc.png", acceptNoWebP)
-	checks.True("icc.png, as PNG: a palette image (colour type 3), as libimagequant makes", len(quantised) > 25 && quantised[25] == 3,
-		"IHDR colour type "+strconv.Itoa(int(quantised[min(25, len(quantised)-1)])))
+	colourType := "none: the answer is too short"
+	if len(quantised) > 25 {
+		colourType = strconv.Itoa(int(quantised[25]))
+	}
+	checks.True("icc.png, as PNG: a palette image (colour type 3), as libimagequant makes", colourType == "3",
+		"IHDR colour type "+colourType)
 	iccTurned(tb, quantised)
 
 	for name, want := range map[string]string{"anim.gif": "image/gif", "still.heic": "image/heic"} {

@@ -101,11 +101,14 @@ type scheduled struct {
 }
 
 // nextRunInZone checks dailyJob's next run, as the jobs API gives it, an
-// instant, falls at dailyJobHour:00 in zone, within the next day: in UTC
-// that is 18:00 or 19:00, so a Seerr that kept UTC fails it.
+// instant, falls at dailyJobHour:00 in zone, within the day after the
+// API was asked: in UTC that is 18:00 or 19:00, so a Seerr that kept UTC
+// fails it. The jobs page shows that instant in the browser's own zone,
+// so the API is where Seerr's zone shows.
 func nextRunInZone(tb testing.TB, s *seerr) {
 	tb.Helper()
 	var jobs []scheduled
+	before := time.Now()
 	s.api(tb, http.MethodGet, "/api/v1/settings/jobs", nil, http.StatusOK, &jobs)
 	i := slices.IndexFunc(jobs, func(j scheduled) bool { return j.ID == dailyJob })
 	if i < 0 {
@@ -119,6 +122,6 @@ func nextRunInZone(tb testing.TB, s *seerr) {
 	checks := harness.NewChecks(tb)
 	harness.Equal(checks, dailyJob+"'s schedule", "0 0 5 * * *", jobs[i].CronSchedule)
 	checks.True(dailyJob+"'s next run is at 05:00 in "+zone+", within a day",
-		next.Hour() == dailyJobHour && next.Minute() == 0 && time.Until(next) > 0 && time.Until(next) <= 24*time.Hour,
+		next.Hour() == dailyJobHour && next.Minute() == 0 && next.After(before) && next.Sub(before) <= 24*time.Hour,
 		next.Format(time.RFC3339)+", "+jobs[i].NextExecutionTime.UTC().Format(time.RFC3339))
 }

@@ -43,5 +43,13 @@ for f in "${out}"/*; do
 		echo "make-fixtures: ${f##*/} is ${size} bytes, and every fixture must be under 50000" >&2
 		exit 1
 	fi
-	printf 'SPDX-License-Identifier: BSD-2-Clause\nSPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>\n' >"${f}.license"
+	case "${f##*/}" in
+	still.webp) by="webp-encode.c, on libwebp" ;;
+	still.avif) by="heif-enc, with libheif's AOM encoder" ;;
+	still.heic) by="heif-enc, with libheif's x265 encoder" ;;
+	still.tiff) by="libtiff's ppm2tiff" ;;
+	icc.png) by="make-images/main.go, with icc-profile.c's profile" ;;
+	*) by="make-images/main.go" ;;
+	esac
+	printf 'SPDX-License-Identifier: BSD-2-Clause\nSPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>\nSPDX-FileComment: made by test/fixtures/make-fixtures.sh, with %s\n' "${by}" >"${f}.license"
 done
