@@ -26,9 +26,9 @@ func containerfile(version, hash string) string {
 		"ARG PNPM_VERSION=" + version + "\nARG PNPM_SHA512=" + hash + "\nFROM scratch\n"
 }
 
-// stub serves testdata/package.json at the commit, and registry answers
-// for pnpm 10.24.0 with integ as its dist.integrity, and 404 to anything
-// else.
+// stub serves packageJSON as Seerr's package.json at the commit, and
+// registry answers for pnpm 10.24.0 with integ as its dist.integrity, and
+// 404 to anything else.
 func stub(t *testing.T, packageJSON, integ string) sources {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -44,10 +44,13 @@ func stub(t *testing.T, packageJSON, integ string) sources {
 	return sources{raw: srv.URL + "/seerr", registry: srv.URL + "/registry"}
 }
 
-// fixture returns testdata/package.json.
+// fixture returns testdata/seerr-package.json, Seerr's package.json at
+// v3.5.2 in brief. It is not named package.json, which Renovate's npm
+// manager reads wherever it is: it would propose moving the test's pnpm on
+// its own, a pull request for pnpm alone, which this repository never has.
 func fixture(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "package.json"))
+	b, err := os.ReadFile(filepath.Join("testdata", "seerr-package.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
