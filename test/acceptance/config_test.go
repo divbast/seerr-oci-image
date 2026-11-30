@@ -203,7 +203,10 @@ const notEveryAddress = "listen: 8080 is not listened on every address: Seerr li
 	"0.0.0.0, and restart the container"
 
 // unhealthyWithin bounds the engine's verdict, with the check run every
-// healthQuick.
+// healthQuick and two failures in a row making the container unhealthy:
+// the verdict needs a check run after Seerr listens, at most two
+// intervals after, 4 s; Seerr's slowest start measured, under load, was
+// 12 s, so 16 s, and a minute leaves about four times that.
 const (
 	unhealthyWithin = time.Minute
 	healthQuick     = "2s"
@@ -215,7 +218,9 @@ const (
 // shipped probe fails with the line saying 8080 is not listened on every
 // address and what to change, and the engine, running the image's own
 // check every healthQuick rather than every 30 s, marks the container
-// unhealthy, with that line in its health log. Every page still renders,
+// unhealthy with that line as its newest check (loopbackVerdict): a
+// verdict on Seerr listening on loopback, not on the checks that failed
+// while it started. Every page still renders,
 // since Seerr's pages ask its API on HOST.
 func TestHostLoopbackUnhealthy(t *testing.T) {
 	t.Parallel()
@@ -242,16 +247,12 @@ func TestHostLoopbackUnhealthy(t *testing.T) {
 		if ierr != nil {
 			return harness.NotYet(ierr)
 		}
-		if health = in.State.Health; health == nil || health.Status != "unhealthy" {
-			return harness.NotYet(errors.New("not unhealthy yet"))
+		if health = in.State.Health; !loopbackVerdict(health) {
+			return harness.NotYet(errors.New("not unhealthy with the line as its newest check yet"))
 		}
 		return nil
 	})
-	checks.True(e.Name()+" marks the container unhealthy", err == nil, errString(err))
-	logged := health != nil && slices.ContainsFunc(health.Log, func(l harness.HealthLog) bool {
-		return strings.TrimSpace(l.Output) == notEveryAddress
-	})
-	checks.True(e.Name()+"'s health log holds the line", logged, "")
+	checks.True(e.Name()+" marks the container unhealthy, its newest health check the line", err == nil, errString(err)+" "+healthShown(health))
 
 	key, err := apiKey(tb.Context(), c)
 	if err != nil {
