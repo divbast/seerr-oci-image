@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Makes the acceptance suite's image fixtures, which are committed: `just
+# fixtures` builds this and writes the last stage's files to
+# test/fixtures/images. Nothing here runs on the host, and nothing here is
+# in the image. The stage is the Go the root Containerfile's probe stage
+# pins, with DHI's own Little CMS, libwebp, libtiff's tools and libheif,
+# and libheif's AOM and x265 encoders, for AVIF and HEIC. DHI's webp
+# package, with cwebp, needs a GLUT library DHI does not ship, so
+# webp-encode.c calls libwebp itself.
+
+FROM dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS make
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /tmp
+# DHI's own packages alone. gcc is the image's own
+RUN rm /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libheif-examples=1.23.6-2~deb13u1+deb13u0+dhi0 \
+        libheif-plugin-aomenc=1.23.6-2~deb13u1+deb13u0+dhi0 \
+        libheif-plugin-x265=1.23.6-2~deb13u1+deb13u0+dhi0 \
+        liblcms2-dev=2.16-2+deb13u2+dhi2 \
+        libtiff-tools=4.7.0-3+deb13u3+dhi3 \
+        libwebp-dev=1.5.0-0.1+deb13u0+dhi0 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0755 make-fixtures.sh /usr/local/bin/make-fixtures
+COPY icc-profile.c webp-encode.c /src/
+COPY make-images/main.go /src/make-images/
+RUN make-fixtures /src /out
+
+FROM scratch
+COPY --from=make /out/ /

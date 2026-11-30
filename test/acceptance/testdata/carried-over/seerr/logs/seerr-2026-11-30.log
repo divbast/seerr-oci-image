@@ -1,0 +1,31 @@
+2026-11-30T12:23:26.173Z [info]: Commit Tag: 18a90b4ed962cc56abc9087e305da5c18a3c7275 
+2026-11-30T12:23:26.925Z [info]: Starting Seerr version 3.5.2 
+2026-11-30T12:23:28.064Z [debug][Settings Migrator]: Checking migration '0001_migrate_hostname.js'... 
+2026-11-30T12:23:28.065Z [debug][Settings Migrator]: Checking migration '0002_migrate_apitokens.js'... 
+2026-11-30T12:23:28.066Z [debug][Settings Migrator]: Checking migration '0003_emby_media_server_type.js'... 
+2026-11-30T12:23:28.067Z [debug][Settings Migrator]: Checking migration '0004_migrate_region_setting.js'... 
+2026-11-30T12:23:28.067Z [debug][Settings Migrator]: Checking migration '0005_migrate_network_settings.js'... 
+2026-11-30T12:23:28.067Z [debug][Settings Migrator]: Checking migration '0006_remove_lunasea.js'... 
+2026-11-30T12:23:28.068Z [debug][Settings Migrator]: Checking migration '0007_migrate_arr_tags.js'... 
+2026-11-30T12:23:28.071Z [debug][Settings Migrator]: Migration '0007_migrate_arr_tags.js' has been applied. 
+2026-11-30T12:23:28.071Z [debug][Settings Migrator]: Checking migration '0008_migrate_blacklist_to_blocklist.js'... 
+2026-11-30T12:23:28.072Z [debug][Settings Migrator]: Migration '0008_migrate_blacklist_to_blocklist.js' has been applied. 
+2026-11-30T12:23:28.076Z [info][Notifications]: Registered notification agents 
+2026-11-30T12:23:28.077Z [info][Server]: Skipping starting the scheduled jobs as we have no Plex/Jellyfin/Emby servers setup yet 
+2026-11-30T12:23:28.079Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":1,"enabled":true,"isBuiltIn":true,"order":0}}
+2026-11-30T12:23:28.099Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":2,"enabled":true,"isBuiltIn":true,"order":1}}
+2026-11-30T12:23:28.106Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":3,"enabled":true,"isBuiltIn":true,"order":2}}
+2026-11-30T12:23:28.112Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":4,"enabled":true,"isBuiltIn":true,"order":3}}
+2026-11-30T12:23:28.122Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":5,"enabled":true,"isBuiltIn":true,"order":4}}
+2026-11-30T12:23:28.128Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":6,"enabled":true,"isBuiltIn":true,"order":5}}
+2026-11-30T12:23:28.143Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":7,"enabled":true,"isBuiltIn":true,"order":6}}
+2026-11-30T12:23:28.150Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":8,"enabled":true,"isBuiltIn":true,"order":7}}
+2026-11-30T12:23:28.159Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":9,"enabled":true,"isBuiltIn":true,"order":8}}
+2026-11-30T12:23:28.169Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":10,"enabled":true,"isBuiltIn":true,"order":9}}
+2026-11-30T12:23:28.179Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":11,"enabled":true,"isBuiltIn":true,"order":10}}
+2026-11-30T12:23:28.189Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":12,"enabled":true,"isBuiltIn":true,"order":11}}
+2026-11-30T12:23:28.240Z [info][Server]: Server ready on port 5055 
+2026-11-30T12:23:29.188Z [info][API]: Sign-in attempt from Jellyfin user with access to the media server; creating initial admin user for Seerr {"ip":"::ffff:127.0.0.1","jellyfinUsername":"admin"}
+2026-11-30T12:23:29.221Z [info][Jobs]: Scheduled jobs loaded 
+2026-11-30T12:23:29.223Z [debug][Image Cache]: Cache directory 'hOsT2-Si-1dJBu+hNaci8Ki2OwmMpHMpkGFgBk08uGQ=' does not exist; nothing to clear. 
+2026-11-30T12:23:29.241Z [debug]: Avatar updated during login {"userId":1,"jellyfinUserId":"f0000000000000000000000000000001"}

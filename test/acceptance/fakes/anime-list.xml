@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee> -->
+<!-- The fake raw.githubusercontent.com's anime list: two entries, in the
+     Anime-Lists project's format, for ids that exist nowhere else -->
+<anime-list>
+  <anime anidbid="990701" tvdbid="990003" defaulttvdbseason="1" episodeoffset="" tmdbid="" imdbid="">
+    <name>Divbast Fixture Series</name>
+  </anime>
+  <anime anidbid="990702" tvdbid="movie" defaulttvdbseason="" episodeoffset="" tmdbid="990001" imdbid="tt9900001">
+    <name>Divbast Fixture Film</name>
+  </anime>
+</anime-list>

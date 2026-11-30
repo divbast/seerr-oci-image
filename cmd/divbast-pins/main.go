@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+// Command divbast-pins writes the pnpm the build runs from what Seerr names.
+//
+// Usage:
+//
+//	go run ./cmd/divbast-pins [-check] [-C DIR]
+//
+// It reads, in DIR, the repository's root by default, the Containerfile's
+// ARG SEERR_COMMIT, and fetches Seerr's package.json at that commit from
+// GitHub. Its packageManager names the pnpm release Seerr builds with,
+// pnpm@X.Y.Z, which the npm registry is asked for: its dist.integrity,
+// the sha512 of the tarball, in hex, and that release's version go into
+// the Containerfile's ARG PNPM_VERSION and ARG PNPM_SHA512, which must be
+// adjacent and in that order. A corepack hash in packageManager
+// (pnpm@X.Y.Z+sha512.<hex>) must be the registry's.
+//
+// Renovate runs it in each pull request that moves Seerr, so pnpm moves
+// with the release that names it. With -check it writes nothing, prints
+// what it would change, and exits 1 if anything would change, so CI holds
+// the pin to the commit.
+//
+// Exit codes:
+//
+//	0  the Containerfile written, or, with -check, already current
+//	1  with -check, the pin is stale; or GitHub or the registry refused
+//	   what the pin needs, or the Containerfile could not be read, parsed
+//	   or written
+//	2  the command line is wrong
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/signal"
+	"regexp"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const name = "divbast-pins"
+
+// sources are where the command reads upstream from: the raw files of
+// Seerr's repository, by commit, and the npm registry.
+type sources struct {
+	raw, registry string
+}
+
+// upstream is where the command reads from outside its tests.
+var upstream = sources{
+	raw:      "https://raw.githubusercontent.com/seerr-team/seerr",
+	registry: "https://registry.npmjs.org",
+}
+
+var (
+	commitARG = regexp.MustCompile(`(?m)^ARG SEERR_COMMIT=([0-9a-f]{40})$`)
+	pnpmARGs  = regexp.MustCompile(`(?m)^ARG PNPM_VERSION=(.*)\nARG PNPM_SHA512=(.*)$`)
+	// The forms test/upstream reads, and no other: a release, and
+	// corepack's sha512 of it.
+	pnpmPM = regexp.MustCompile(`^pnpm@(\d+\.\d+\.\d+)(?:\+sha512\.([0-9a-f]{128}))?$`)
+)
+
+// errStatus is a reply other than 200.
+var errStatus = errors.New("unexpected status")
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], upstream, os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+// run is the command, reading upstream from src.
+func run(ctx context.Context, args []string, src sources, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	check := flags.Bool("check", false, "write nothing; say what is stale, and exit 1 if anything is")
+	dir := flags.String("C", ".", "the repository's root `DIR`")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if flags.NArg() > 0 {
+		complain(stderr, "unexpected argument %q", flags.Arg(0))
+		flags.Usage()
+		return 2
+	}
+	root, err := os.OpenRoot(*dir)
+	if err != nil {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	defer func() { _ = root.Close() }() // the one write is checked where it is made
+	old, err := root.ReadFile("Containerfile")
+	if err != nil {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	updated, err := pin(ctx, &http.Client{Timeout: time.Minute}, src, old)
+	if err != nil {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	if bytes.Equal(old, updated) {
+		return 0
+	}
+	was, now := pnpmARGs.Find(old), pnpmARGs.Find(updated)
+	if *check {
+		if _, err := fmt.Fprintf(stdout, "Containerfile is stale:\n-%s\n+%s\n",
+			bytes.ReplaceAll(was, []byte("\n"), []byte("\n-")),
+			bytes.ReplaceAll(now, []byte("\n"), []byte("\n+"))); err != nil {
+			complain(stderr, "write the difference: %v", err)
+		}
+		return 1
+	}
+	if err := root.WriteFile("Containerfile", updated, 0o644); err != nil {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	if _, err := fmt.Fprintf(stdout, "wrote Containerfile:\n%s\n", now); err != nil {
+		complain(stderr, "write the summary: %v", err)
+		return 1
+	}
+	return 0
+}
+
+// pin returns containerfile with its pnpm ARGs set to the release the
+// package.json at its SEERR_COMMIT names.
+func pin(ctx context.Context, client *http.Client, src sources, containerfile []byte) ([]byte, error) {
+	m := commitARG.FindSubmatch(containerfile)
+	if m == nil {
+		return nil, fmt.Errorf("the Containerfile has no line matching %s", commitARG)
+	}
+	commit := string(m[1])
+	if n := len(pnpmARGs.FindAllIndex(containerfile, -1)); n != 1 {
+		return nil, fmt.Errorf("the Containerfile has %d pairs of lines matching %s, not 1", n, pnpmARGs)
+	}
+
+	var pkg struct {
+		PackageManager string `json:"packageManager"`
+	}
+	if err := getJSON(ctx, client, src.raw+"/"+commit+"/package.json", &pkg); err != nil {
+		return nil, fmt.Errorf("package.json at %s: %w", commit, err)
+	}
+	pm := pnpmPM.FindStringSubmatch(pkg.PackageManager)
+	if pm == nil {
+		return nil, fmt.Errorf("package.json at %s has packageManager %q, not of the form pnpm@X.Y.Z or pnpm@X.Y.Z+sha512.<hex>", commit, pkg.PackageManager)
+	}
+	version, corepack := pm[1], pm[2]
+
+	var release struct {
+		Version string `json:"version"`
+		Dist    struct {
+			Integrity string `json:"integrity"`
+			Tarball   string `json:"tarball"`
+		} `json:"dist"`
+	}
+	if err := getJSON(ctx, client, src.registry+"/pnpm/"+version, &release); err != nil {
+		return nil, fmt.Errorf("pnpm %s on the registry: %w", version, err)
+	}
+	if release.Version != version {
+		return nil, fmt.Errorf("the registry answered for pnpm %s with version %q", version, release.Version)
+	}
+	// The Containerfile downloads the tarball from the registry's own path.
+	if want := "/pnpm/-/pnpm-" + version + ".tgz"; !strings.HasSuffix(release.Dist.Tarball, want) {
+		return nil, fmt.Errorf("pnpm %s's tarball is %q, not at %s", version, release.Dist.Tarball, want)
+	}
+	sum, err := sha512Hex(release.Dist.Integrity)
+	if err != nil {
+		return nil, fmt.Errorf("pnpm %s: %w", version, err)
+	}
+	if corepack != "" && corepack != sum {
+		return nil, fmt.Errorf("packageManager at %s hashes pnpm %s as %s; the registry gives %s", commit, version, corepack, sum)
+	}
+
+	pair := "ARG PNPM_VERSION=" + version + "\nARG PNPM_SHA512=" + sum
+	return pnpmARGs.ReplaceAllLiteral(containerfile, []byte(pair)), nil
+}
+
+// sha512Hex returns the hex digest of a Subresource Integrity value,
+// which must be one sha512.
+func sha512Hex(integrity string) (string, error) {
+	b64, ok := strings.CutPrefix(integrity, "sha512-")
+	if !ok || strings.ContainsAny(b64, " \t") {
+		return "", fmt.Errorf("dist.integrity %q is not one sha512", integrity)
+	}
+	sum, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil || len(sum) != 64 {
+		return "", fmt.Errorf("dist.integrity %q is not one sha512", integrity)
+	}
+	return hex.EncodeToString(sum), nil
+}
+
+// getJSON decodes the JSON document at url into v, with three tries.
+func getJSON(ctx context.Context, client *http.Client, url string, v any) error {
+	var last error
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(try) * 5 * time.Second):
+			}
+		}
+		body, err := get(ctx, client, url)
+		if err == nil {
+			if decodeErr := json.Unmarshal(body, v); decodeErr != nil {
+				return fmt.Errorf("%s: %w", url, decodeErr)
+			}
+			return nil
+		}
+		last = err
+		if errors.Is(err, errStatus) {
+			break // GitHub and the registry answer the same again
+		}
+	}
+	return last
+}
+
+// get downloads url, and fails on any status but 200.
+func get(ctx context.Context, client *http.Client, url string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }() // a read error is returned below
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %w %s", url, errStatus, resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", url, err)
+	}
+	return body, nil
+}
+
+// complain writes one line to w, prefixed with the command's name.
+func complain(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, name+": "+format+"\n", args...) // stderr is the last resort
+}

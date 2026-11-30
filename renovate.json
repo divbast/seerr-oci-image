@@ -1,4 +1,79 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>divbast/renovate-config", "github>divbast/renovate-config:app"]
+  "extends": ["github>divbast/renovate-config", "github>divbast/renovate-config:app"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "ARG SEERR_VERSION and the ARG SEERR_COMMIT beneath it, captured together so one PR moves both, from Seerr's GitHub releases, stable ones only. The digest is the commit the tag names, which the fetch stage checks out and asserts the tag still names; Seerr's tags are lightweight, so the tag names the commit itself. github-releases looks that commit up by the tag's own name, v3.5.2, so currentValueTemplate adds the v to the version Renovate compares, and autoReplaceStringTemplate takes it off again when it writes the ARG back; stripping the v with extractVersion instead would leave Renovate looking for a tag named 3.5.2, which does not exist, and it would drop the update. The versioning reads vX.Y.Z alone, so v2.7.3-deprecated and the preview-* tags never match. go run ./cmd/divbast-pins then moves pnpm to the release the new package.json names, in the same PR, and test/upstream reads upstream's files at the new commit. The two ARGs must stay adjacent and in this order.",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": ["ARG SEERR_VERSION=(?<currentValue>\\S+)\\nARG SEERR_COMMIT=(?<currentDigest>[0-9a-f]{40})"],
+      "depNameTemplate": "seerr-team/seerr",
+      "datasourceTemplate": "github-releases",
+      "currentValueTemplate": "v{{{currentValue}}}",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      "autoReplaceStringTemplate": "ARG SEERR_VERSION={{{replace '^v' '' newValue}}}\nARG SEERR_COMMIT={{{newDigest}}}"
+    },
+    {
+      "customType": "regex",
+      "description": "The packages the Containerfile's toolchain stage installs and its runtimelibs stage downloads for the runtime, each pinned name=version on a line of its own, to Docker Hardened Images' own build: from DHI's own Debian repository, the one those stages' apt reads alone, whose amd64 and arm64 indexes carry the same versions. Most end +dhiN; DHI's own packages, such as nodejs-22-dev, do not. DHI deletes a superseded build, so a pin left behind fails the build until this moves it.",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": [" (?<depName>[a-z0-9][a-z0-9.+-]*)=(?<currentValue>[0-9][^\\s=;]*) \\\\"],
+      "datasourceTemplate": "deb",
+      "registryUrlTemplate": "https://dhi.io/deb/debian/main?suite=trixie&components=main&binaryArch=amd64"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Seerr's stable releases only, never a pre-release, under the subject prefix seerr:, as Radarr's and Sonarr's images give their app's own. A custom manager cannot carry commitMessagePrefix, and no preset rule gives a custom.regex update one.",
+      "matchDepNames": ["seerr-team/seerr"],
+      "ignoreUnstable": true,
+      "commitMessagePrefix": "seerr:"
+    },
+    {
+      "description": "A new Seerr moves pnpm with it: go run ./cmd/divbast-pins writes ARG PNPM_VERSION and ARG PNPM_SHA512 from the packageManager the new commit's package.json names, by the repository's own command, which ci's Renovate allows. No manager reads the pnpm pair, so nothing else moves it.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["seerr-team/seerr"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./cmd/divbast-pins"],
+        "fileFilters": ["Containerfile"],
+        "executionMode": "branch",
+        "installTools": { "golang": {} }
+      }
+    },
+    {
+      "description": "Seerr's stable release declares Node 22 (package.json engines.node). Lift when a stable Seerr admits 24; test/upstream checks it.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["dhi.io/node"],
+      "groupName": "DHI Node",
+      "commitMessagePrefix": "build:",
+      "allowedVersions": "<23"
+    },
+    {
+      "description": "The fixtures' builders pin what made the committed fixtures, which nothing in CI runs or builds: test/acceptance/testdata/carried-over/make-fixtures.sh pins upstream's Seerr image and Overseerr's by digest, and test/fixtures/Containerfile, which `just fixtures` builds, pins its DHI Go image by digest and its DHI packages by version. Those pins move only when the fixtures are made again, by hand, so Renovate proposes no update for anything in either folder. Renovate's dockerfile manager reads test/fixtures/Containerfile, as it reads every Containerfile; no manager reads a shell script today, and this keeps any later one off it.",
+      "matchFileNames": ["test/acceptance/testdata/carried-over/**", "test/fixtures/**"],
+      "enabled": false
+    },
+    {
+      "description": "TestPostgres's PostgreSQL (test/acceptance/testdata/images.Dockerfile) stays at 18, the major Seerr's own compose.postgres.yaml runs at the release the Containerfile pins. Lift this when a stable Seerr moves that file to a new major.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["docker.io/library/postgres"],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "The packages the toolchain stage installs and the runtimelibs stage downloads move together, in one pull request, and merge once every check passes: libsqlite3-dev and libsqlite3-0 must, as the runtimelibs stage fails unless they are the same release.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["deb"],
+      "groupName": "DHI build packages",
+      "commitMessagePrefix": "build:",
+      "automerge": true
+    },
+    {
+      "description": "nodejs-22-dev holds the headers of the image's own Node, and DHI publishes each with that Node's image, so it moves in the DHI Node group's pull request, with the images, not the build packages': the toolchain stage fails unless it is the image's own Node release. Both carry build:, so the group's subject is the same whichever upgrade Renovate lists first.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["deb"],
+      "matchPackageNames": ["nodejs-22-dev"],
+      "groupName": "DHI Node",
+      "commitMessagePrefix": "build:"
+    }
+  ]
 }

@@ -1,0 +1,17 @@
+2026-11-30T12:23:33.059Z [info]: Commit Tag: $GIT_SHA 
+2026-11-30T12:23:33.253Z [info]: Starting Overseerr version 1.35.0 
+2026-11-30T12:23:33.937Z [info][Notifications]: Registered notification agents 
+2026-11-30T12:23:33.955Z [info][Jobs]: Scheduled jobs loaded 
+2026-11-30T12:23:33.958Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":1,"enabled":true,"isBuiltIn":true,"order":0}}
+2026-11-30T12:23:33.969Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":2,"enabled":true,"isBuiltIn":true,"order":1}}
+2026-11-30T12:23:33.982Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":3,"enabled":true,"isBuiltIn":true,"order":2}}
+2026-11-30T12:23:33.990Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":4,"enabled":true,"isBuiltIn":true,"order":3}}
+2026-11-30T12:23:33.997Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":5,"enabled":true,"isBuiltIn":true,"order":4}}
+2026-11-30T12:23:34.003Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":6,"enabled":true,"isBuiltIn":true,"order":5}}
+2026-11-30T12:23:34.008Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":7,"enabled":true,"isBuiltIn":true,"order":6}}
+2026-11-30T12:23:34.013Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":8,"enabled":true,"isBuiltIn":true,"order":7}}
+2026-11-30T12:23:34.017Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":9,"enabled":true,"isBuiltIn":true,"order":8}}
+2026-11-30T12:23:34.021Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":10,"enabled":true,"isBuiltIn":true,"order":9}}
+2026-11-30T12:23:34.025Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":11,"enabled":true,"isBuiltIn":true,"order":10}}
+2026-11-30T12:23:34.147Z [info][Discover Slider]: Creating built-in discovery slider {"slider":{"type":12,"enabled":true,"isBuiltIn":true,"order":11}}
+2026-11-30T12:23:34.224Z [info][Server]: Server ready on port 5055 

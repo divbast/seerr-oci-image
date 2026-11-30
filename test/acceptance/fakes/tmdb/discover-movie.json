@@ -1,0 +1,25 @@
+{
+  "page": 1,
+  "total_pages": 1,
+  "total_results": 1,
+  "results": [
+    {
+      "id": 990001,
+      "adult": false,
+      "genre_ids": [
+        18
+      ],
+      "original_language": "en",
+      "original_title": "Divbast Fixture Film",
+      "overview": "A film that exists only in the divbast acceptance suite.",
+      "popularity": 10.5,
+      "release_date": "2026-03-01",
+      "title": "Divbast Fixture Film",
+      "video": false,
+      "vote_average": 7.5,
+      "vote_count": 42,
+      "backdrop_path": "/fixture-film-backdrop.jpg",
+      "poster_path": "/fixture-film-poster.jpg"
+    }
+  ]
+}

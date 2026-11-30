@@ -1,0 +1,123 @@
+{
+  "id": 990001,
+  "adult": false,
+  "original_language": "en",
+  "original_title": "Divbast Fixture Film",
+  "overview": "A film that exists only in the divbast acceptance suite.",
+  "popularity": 10.5,
+  "release_date": "2026-03-01",
+  "title": "Divbast Fixture Film",
+  "video": false,
+  "vote_average": 7.5,
+  "vote_count": 42,
+  "backdrop_path": "/fixture-film-backdrop.jpg",
+  "poster_path": "/fixture-film-poster.jpg",
+  "belongs_to_collection": null,
+  "budget": 1234567,
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "homepage": "",
+  "imdb_id": "tt9900001",
+  "origin_country": [
+    "AU"
+  ],
+  "production_companies": [
+    {
+      "id": 990100,
+      "name": "divbast Pictures",
+      "origin_country": "AU",
+      "logo_path": null
+    }
+  ],
+  "production_countries": [
+    {
+      "iso_3166_1": "AU",
+      "name": "Australia"
+    }
+  ],
+  "revenue": 0,
+  "runtime": 95,
+  "spoken_languages": [
+    {
+      "english_name": "English",
+      "iso_639_1": "en",
+      "name": "English"
+    }
+  ],
+  "status": "Released",
+  "tagline": "Only here.",
+  "credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 0,
+        "id": 990200,
+        "known_for_department": "Acting",
+        "name": "Fixture Actor",
+        "original_name": "Fixture Actor",
+        "popularity": 1.0,
+        "profile_path": null,
+        "cast_id": 1,
+        "character": "Lead",
+        "credit_id": "f00000000000000000000c01",
+        "order": 0
+      }
+    ],
+    "crew": [
+      {
+        "adult": false,
+        "gender": 0,
+        "id": 990201,
+        "known_for_department": "Directing",
+        "name": "Fixture Director",
+        "original_name": "Fixture Director",
+        "popularity": 1.0,
+        "profile_path": null,
+        "credit_id": "f00000000000000000000c02",
+        "department": "Directing",
+        "job": "Director"
+      }
+    ]
+  },
+  "external_ids": {
+    "imdb_id": "tt9900001",
+    "facebook_id": null,
+    "instagram_id": null,
+    "twitter_id": null,
+    "wikidata_id": null
+  },
+  "videos": {
+    "results": []
+  },
+  "keywords": {
+    "keywords": [
+      {
+        "id": 990300,
+        "name": "fixture"
+      }
+    ]
+  },
+  "release_dates": {
+    "results": [
+      {
+        "iso_3166_1": "AU",
+        "release_dates": [
+          {
+            "certification": "M",
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2026-03-01T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      }
+    ]
+  },
+  "watch/providers": {
+    "results": {}
+  }
+}

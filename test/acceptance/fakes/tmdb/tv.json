@@ -1,0 +1,167 @@
+{
+  "id": 990002,
+  "first_air_date": "2026-01-10",
+  "name": "Divbast Fixture Series",
+  "origin_country": [
+    "AU"
+  ],
+  "original_language": "en",
+  "original_name": "Divbast Fixture Series",
+  "overview": "A series that exists only in the divbast acceptance suite.",
+  "popularity": 9.5,
+  "vote_average": 8.0,
+  "vote_count": 21,
+  "backdrop_path": "/fixture-series-backdrop.jpg",
+  "poster_path": "/fixture-series-poster.jpg",
+  "created_by": [],
+  "episode_run_time": [
+    45
+  ],
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "homepage": "",
+  "in_production": false,
+  "languages": [
+    "en"
+  ],
+  "last_air_date": "2026-01-10",
+  "last_episode_to_air": {
+    "id": 990401,
+    "air_date": "2026-01-10",
+    "episode_number": 1,
+    "name": "Pilot",
+    "overview": "The first episode.",
+    "production_code": "",
+    "season_number": 1,
+    "show_id": 990002,
+    "still_path": null,
+    "vote_average": 0,
+    "vote_count": 0
+  },
+  "next_episode_to_air": null,
+  "networks": [
+    {
+      "id": 990500,
+      "name": "divbast Network",
+      "origin_country": "AU",
+      "logo_path": null
+    }
+  ],
+  "number_of_episodes": 1,
+  "number_of_seasons": 1,
+  "production_companies": [
+    {
+      "id": 990100,
+      "name": "divbast Pictures",
+      "origin_country": "AU",
+      "logo_path": null
+    }
+  ],
+  "production_countries": [
+    {
+      "iso_3166_1": "AU",
+      "name": "Australia"
+    }
+  ],
+  "seasons": [
+    {
+      "id": 990600,
+      "air_date": "2026-01-10",
+      "episode_count": 1,
+      "name": "Season 1",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 1,
+      "vote_average": 0
+    }
+  ],
+  "spoken_languages": [
+    {
+      "english_name": "English",
+      "iso_639_1": "en",
+      "name": "English"
+    }
+  ],
+  "status": "Ended",
+  "tagline": "Only here.",
+  "type": "Scripted",
+  "aggregate_credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 0,
+        "id": 990200,
+        "known_for_department": "Acting",
+        "name": "Fixture Actor",
+        "original_name": "Fixture Actor",
+        "popularity": 1.0,
+        "profile_path": null,
+        "order": 0,
+        "total_episode_count": 1,
+        "roles": [
+          {
+            "credit_id": "f00000000000000000000c03",
+            "character": "Lead",
+            "episode_count": 1
+          }
+        ]
+      }
+    ],
+    "crew": []
+  },
+  "credits": {
+    "cast": [],
+    "crew": [
+      {
+        "adult": false,
+        "gender": 0,
+        "id": 990201,
+        "known_for_department": "Directing",
+        "name": "Fixture Director",
+        "original_name": "Fixture Director",
+        "popularity": 1.0,
+        "profile_path": null,
+        "credit_id": "f00000000000000000000c02",
+        "department": "Directing",
+        "job": "Director"
+      }
+    ]
+  },
+  "external_ids": {
+    "imdb_id": "tt9900002",
+    "freebase_mid": null,
+    "freebase_id": null,
+    "tvdb_id": 990003,
+    "tvrage_id": null,
+    "facebook_id": null,
+    "instagram_id": null,
+    "twitter_id": null,
+    "wikidata_id": null
+  },
+  "keywords": {
+    "results": [
+      {
+        "id": 990300,
+        "name": "fixture"
+      }
+    ]
+  },
+  "videos": {
+    "results": []
+  },
+  "content_ratings": {
+    "results": [
+      {
+        "iso_3166_1": "AU",
+        "rating": "M"
+      }
+    ]
+  },
+  "watch/providers": {
+    "results": {}
+  }
+}
