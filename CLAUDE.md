@@ -209,19 +209,25 @@ on arm64, under Docker and rootless Podman:
   between it and the `RUN`**: each stage puts `SHELL` right before its
   first `RUN`
 
-## Node 22, and pnpm's settings file
+## Node's major, and pnpm's settings file
 
-- **Node stays on 22** until a stable Seerr's `engines.node` admits a
-  newer major (`.npmrc` sets engine-strict). The `DHI Node` rule in
-  `renovate.json` holds both images with `allowedVersions` `<23`, and
-  `nodejs-22-dev` moves in the same group, since the toolchain fails
-  unless it is the image's own Node. `test/upstream`'s
-  `TestNodeMajorInEngines` reads `engines.node` at `SEERR_COMMIT` and
-  fails when the toolchain's major is not admitted. To lift it, once a
-  stable Seerr admits the new major: in one commit, change the rule's
-  `allowedVersions` and description, and rename `nodejs-22-dev` and
-  `nodejs-22` in the Containerfile, the deb rule and the comments to the
-  new major; Renovate then proposes both images in one PR
+- **Node moves only to an even major the pinned Seerr's `engines.node`
+  admits** (`.npmrc` sets engine-strict). `go run ./cmd/divbast-pins`
+  writes `renovate-bounds.json`, a Renovate preset that `renovate.json`
+  extends from `main`: one rule holding `dhi.io/node` and
+  `nodejs-<major>-dev` to a regex of those majors, `/^22\./` at v3.5.2.
+  It reads `^X.Y.Z`, `>=X.Y.Z`, `X.Y.Z` and `X.x` joined by `||`, takes
+  even majors alone, and any `>=` gives every even major; any other form,
+  or no even major, is an error. It runs in each Seerr PR, so the bound
+  moves with the release, and takes effect once that PR merges. No rule
+  in `renovate.json` may set these packages' `allowedVersions`: a later
+  rule replaces the preset's. `nodejs-22-dev` moves in the `DHI Node`
+  group, since the toolchain fails unless it is the image's own Node.
+  `test/upstream`'s `TestNodeMajorInEngines` fails when the toolchain's
+  major is not admitted. **A new major is not yet automatic**: the
+  headers package's name carries the major, which Renovate cannot
+  change, so the major's PR fails until `nodejs-22-dev` and `nodejs-22`
+  are renamed in the Containerfile, the deb rule and the comments
 - **`pnpm-workspace.yaml` is read key by key.** Seerr has none at
   v3.5.2; its pnpm 11 branch has one. `test/upstream` lets through
   `overrides` and `engineStrict`, and the build lists, `allowBuilds` and
@@ -255,7 +261,7 @@ input and merges it once every check passes, while `SEERR_AUTOMERGE` is
   the prefix `seerr:`, and `go run ./cmd/divbast-pins` as its post-upgrade
   task;
 - the DHI Node runtime and `-dev` images and `nodejs-22-dev` in one
-  group, below 23;
+  group, within `renovate-bounds.json`'s majors;
 - the libvips carrier's digest, no hold;
 - the build stages' DHI packages, `libsqlite3-0` among them, in one
   group;
@@ -346,7 +352,8 @@ pins where an update must show: RED before the change, GREEN after.
 - `just fixtures`: the image fixtures again, by hand
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
-- `go run ./cmd/divbast-pins`: the pnpm pin from Seerr's `package.json`
+- `go run ./cmd/divbast-pins`: the pnpm pin and `renovate-bounds.json`
+  from Seerr's `package.json`
 - `just ci`: every gate, locally. Run this before committing
 
 ## Code quality

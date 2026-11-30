@@ -531,13 +531,16 @@ pnpm moves only with Seerr. A pull request that moves Seerr runs
 sha512 from the `packageManager` Seerr's `package.json` names at the new
 commit, so there is never a pull request for pnpm alone.
 
-**Node stays on 22**, the major Seerr's stable release asks for in
-`engines.node`. Renovate takes each Node 22 release and no newer one.
-Once a stable Seerr accepts a newer major, move the Node rule in
-`renovate.json`, and the Node headers package with it, to that major,
-and Renovate then proposes it. A Seerr that stops accepting Node 22
-fails `test/upstream`, which reads `engines.node` at the pinned commit,
-so its pull request cannot merge before Node moves.
+**Node moves only to a major Seerr accepts.** The same command writes
+`renovate-bounds.json`, a Renovate preset `renovate.json` extends, from
+the pinned release's `engines.node`: it lets Renovate move the Node
+images and the Node headers package to the even (LTS) Node majors that
+range admits, 22 today, and no other. Once a Seerr that also accepts a
+newer major is merged, Renovate proposes that major; its pull request
+needs the headers package, whose name carries the major
+(`nodejs-22-dev`), renamed by hand. A Seerr that stops accepting the
+image's Node fails `test/upstream`, which reads `engines.node` at the
+pinned commit, so its pull request cannot merge before Node moves.
 
 The suite's PostgreSQL stays on the major Seerr's own PostgreSQL example
 runs, 18 now, in the same way. The pins in `test/fixtures/` and
@@ -565,10 +568,12 @@ gh variable set SEERR_AUTOMERGE --body disabled
   TestDockerStop ./test/acceptance/`.
 - `just lint` runs every lint gate: the Go code and its tests,
   `test/upstream` among them, ShellCheck and shfmt, hadolint and
-  `docker build --check`, REUSE, the workflows, and the pnpm pin check.
-  It needs the network, and a running Docker daemon logged in to dhi.io.
-- `go run ./cmd/divbast-pins` writes the pnpm pin from Seerr's
-  `package.json` at `SEERR_COMMIT`; `-check` fails when they differ.
+  `docker build --check`, REUSE, the workflows, and the check of the pnpm
+  pin and the Node bound. It needs the network, and a running Docker
+  daemon logged in to dhi.io.
+- `go run ./cmd/divbast-pins` writes the pnpm pin and
+  `renovate-bounds.json` from Seerr's `package.json` at `SEERR_COMMIT`;
+  `-check` fails when either differs.
 - `just fixtures` makes the suite's image files again, in
   `test/fixtures/Containerfile`'s build, never on the host.
 - `just archive` and `just scan` write the image as an OCI archive, then

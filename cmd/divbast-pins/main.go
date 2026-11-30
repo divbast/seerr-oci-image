@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-// Command divbast-pins writes the pnpm the build runs from what Seerr names.
+// Command divbast-pins writes the pnpm the build runs, and the Node majors
+// Renovate may move the image to, from what Seerr names.
 //
 // Usage:
 //
@@ -16,17 +17,24 @@
 // adjacent and in that order. A corepack hash in packageManager
 // (pnpm@X.Y.Z+sha512.<hex>) must be the registry's.
 //
-// Renovate runs it in each pull request that moves Seerr, so pnpm moves
-// with the release that names it. With -check it writes nothing, prints
-// what it would change, and exits 1 if anything would change, so CI holds
-// the pin to the commit.
+// Its engines.node gives renovate-bounds.json, a Renovate preset that
+// renovate.json extends: it holds DHI's Node images and the Node headers
+// package to the even (LTS) majors the range admits, so Renovate proposes
+// a new Node major once a Seerr the image builds admits it, and never
+// before. The range must be alternatives joined by ||, each ^X.Y.Z,
+// >=X.Y.Z or X.Y.Z, with X.x and X allowed; any other is an error.
+//
+// Renovate runs it in each pull request that moves Seerr, so pnpm and the
+// Node bound move with the release that names them. With -check it writes
+// nothing, prints what it would change, and exits 1 if anything would
+// change, so CI holds both to the commit.
 //
 // Exit codes:
 //
-//	0  the Containerfile written, or, with -check, already current
-//	1  with -check, the pin is stale; or GitHub or the registry refused
-//	   what the pin needs, or the Containerfile could not be read, parsed
-//	   or written
+//	0  the files written, or, with -check, already current
+//	1  with -check, the pin or the bounds file is stale; or GitHub or the
+//	   registry refused what they need, package.json's engines.node could
+//	   not be read, or a file could not be read, parsed or written
 //	2  the command line is wrong
 package main
 
@@ -40,6 +48,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/signal"
@@ -103,61 +112,93 @@ func run(ctx context.Context, args []string, src sources, stdout, stderr io.Writ
 		complain(stderr, "%v", err)
 		return 1
 	}
-	defer func() { _ = root.Close() }() // the one write is checked where it is made
+	defer func() { _ = root.Close() }() // each write is checked where it is made
 	old, err := root.ReadFile("Containerfile")
 	if err != nil {
 		complain(stderr, "%v", err)
 		return 1
 	}
-	updated, err := pin(ctx, &http.Client{Timeout: time.Minute}, src, old)
+	oldBounds, err := root.ReadFile(boundsFile)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	updated, bounds, err := pin(ctx, &http.Client{Timeout: time.Minute}, src, old)
 	if err != nil {
 		complain(stderr, "%v", err)
 		return 1
 	}
-	if bytes.Equal(old, updated) {
-		return 0
-	}
-	was, now := pnpmARGs.Find(old), pnpmARGs.Find(updated)
 	if *check {
+		return checked(stdout, stderr, old, updated, oldBounds, bounds)
+	}
+	if !bytes.Equal(old, updated) {
+		if err := root.WriteFile("Containerfile", updated, 0o644); err != nil {
+			complain(stderr, "%v", err)
+			return 1
+		}
+		if _, err := fmt.Fprintf(stdout, "wrote Containerfile:\n%s\n", pnpmARGs.Find(updated)); err != nil {
+			complain(stderr, "write the summary: %v", err)
+			return 1
+		}
+	}
+	if !bytes.Equal(oldBounds, bounds) {
+		if err := root.WriteFile(boundsFile, bounds, 0o644); err != nil {
+			complain(stderr, "%v", err)
+			return 1
+		}
+		if _, err := fmt.Fprintf(stdout, "wrote %s:\n%s", boundsFile, bounds); err != nil {
+			complain(stderr, "write the summary: %v", err)
+			return 1
+		}
+	}
+	return 0
+}
+
+// checked is -check's answer: it prints what is stale, the Containerfile's
+// pnpm pair or the bounds file, and returns the exit code, 1 if either is.
+func checked(stdout, stderr io.Writer, old, updated, oldBounds, bounds []byte) int {
+	code := 0
+	if !bytes.Equal(old, updated) {
+		code = 1
+		was, now := pnpmARGs.Find(old), pnpmARGs.Find(updated)
 		if _, err := fmt.Fprintf(stdout, "Containerfile is stale:\n-%s\n+%s\n",
 			bytes.ReplaceAll(was, []byte("\n"), []byte("\n-")),
 			bytes.ReplaceAll(now, []byte("\n"), []byte("\n+"))); err != nil {
 			complain(stderr, "write the difference: %v", err)
 		}
-		return 1
 	}
-	if err := root.WriteFile("Containerfile", updated, 0o644); err != nil {
-		complain(stderr, "%v", err)
-		return 1
+	if !bytes.Equal(oldBounds, bounds) {
+		code = 1
+		if _, err := fmt.Fprintf(stdout, "%s is stale; it should read:\n%s", boundsFile, bounds); err != nil {
+			complain(stderr, "write the difference: %v", err)
+		}
 	}
-	if _, err := fmt.Fprintf(stdout, "wrote Containerfile:\n%s\n", now); err != nil {
-		complain(stderr, "write the summary: %v", err)
-		return 1
-	}
-	return 0
+	return code
 }
 
 // pin returns containerfile with its pnpm ARGs set to the release the
-// package.json at its SEERR_COMMIT names.
-func pin(ctx context.Context, client *http.Client, src sources, containerfile []byte) ([]byte, error) {
+// package.json at its SEERR_COMMIT names, and the bounds file its
+// engines.node gives.
+func pin(ctx context.Context, client *http.Client, src sources, containerfile []byte) (updated, bounds []byte, _ error) {
 	m := commitARG.FindSubmatch(containerfile)
 	if m == nil {
-		return nil, fmt.Errorf("the Containerfile has no line matching %s", commitARG)
+		return nil, nil, fmt.Errorf("the Containerfile has no line matching %s", commitARG)
 	}
 	commit := string(m[1])
 	if n := len(pnpmARGs.FindAllIndex(containerfile, -1)); n != 1 {
-		return nil, fmt.Errorf("the Containerfile has %d pairs of lines matching %s, not 1", n, pnpmARGs)
+		return nil, nil, fmt.Errorf("the Containerfile has %d pairs of lines matching %s, not 1", n, pnpmARGs)
 	}
 
 	var pkg struct {
-		PackageManager string `json:"packageManager"`
+		PackageManager string            `json:"packageManager"`
+		Engines        map[string]string `json:"engines"`
 	}
 	if err := getJSON(ctx, client, src.raw+"/"+commit+"/package.json", &pkg); err != nil {
-		return nil, fmt.Errorf("package.json at %s: %w", commit, err)
+		return nil, nil, fmt.Errorf("package.json at %s: %w", commit, err)
 	}
 	pm := pnpmPM.FindStringSubmatch(pkg.PackageManager)
 	if pm == nil {
-		return nil, fmt.Errorf("package.json at %s has packageManager %q, not of the form pnpm@X.Y.Z or pnpm@X.Y.Z+sha512.<hex>", commit, pkg.PackageManager)
+		return nil, nil, fmt.Errorf("package.json at %s has packageManager %q, not of the form pnpm@X.Y.Z or pnpm@X.Y.Z+sha512.<hex>", commit, pkg.PackageManager)
 	}
 	version, corepack := pm[1], pm[2]
 
@@ -169,25 +210,34 @@ func pin(ctx context.Context, client *http.Client, src sources, containerfile []
 		} `json:"dist"`
 	}
 	if err := getJSON(ctx, client, src.registry+"/pnpm/"+version, &release); err != nil {
-		return nil, fmt.Errorf("pnpm %s on the registry: %w", version, err)
+		return nil, nil, fmt.Errorf("pnpm %s on the registry: %w", version, err)
 	}
 	if release.Version != version {
-		return nil, fmt.Errorf("the registry answered for pnpm %s with version %q", version, release.Version)
+		return nil, nil, fmt.Errorf("the registry answered for pnpm %s with version %q", version, release.Version)
 	}
 	// The Containerfile downloads the tarball from the registry's own path.
 	if want := "/pnpm/-/pnpm-" + version + ".tgz"; !strings.HasSuffix(release.Dist.Tarball, want) {
-		return nil, fmt.Errorf("pnpm %s's tarball is %q, not at %s", version, release.Dist.Tarball, want)
+		return nil, nil, fmt.Errorf("pnpm %s's tarball is %q, not at %s", version, release.Dist.Tarball, want)
 	}
 	sum, err := sha512Hex(release.Dist.Integrity)
 	if err != nil {
-		return nil, fmt.Errorf("pnpm %s: %w", version, err)
+		return nil, nil, fmt.Errorf("pnpm %s: %w", version, err)
 	}
 	if corepack != "" && corepack != sum {
-		return nil, fmt.Errorf("packageManager at %s hashes pnpm %s as %s; the registry gives %s", commit, version, corepack, sum)
+		return nil, nil, fmt.Errorf("packageManager at %s hashes pnpm %s as %s; the registry gives %s", commit, version, corepack, sum)
+	}
+
+	engines, ok := pkg.Engines["node"]
+	if !ok {
+		return nil, nil, fmt.Errorf("package.json at %s has no engines.node", commit)
+	}
+	bounds, err = nodeBounds(engines)
+	if err != nil {
+		return nil, nil, fmt.Errorf("package.json at %s: %w", commit, err)
 	}
 
 	pair := "ARG PNPM_VERSION=" + version + "\nARG PNPM_SHA512=" + sum
-	return pnpmARGs.ReplaceAllLiteral(containerfile, []byte(pair)), nil
+	return pnpmARGs.ReplaceAllLiteral(containerfile, []byte(pair)), bounds, nil
 }
 
 // sha512Hex returns the hex digest of a Subresource Integrity value,

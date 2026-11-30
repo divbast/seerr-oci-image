@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,10 +141,12 @@ func TestRefuses(t *testing.T) {
 			fixture(t), integrity,
 			strings.Replace(good, "\nARG PNPM_SHA512", "\n# between\nARG PNPM_SHA512", 1), "0 pairs",
 		},
-		"not pnpm":       {`{"packageManager":"yarn@4.0.0"}`, integrity, good, "not of the form pnpm@X.Y.Z"},
-		"sha256 hash":    {`{"packageManager":"pnpm@10.24.0+sha256.` + strings.Repeat("a", 64) + `"}`, integrity, good, "not of the form pnpm@X.Y.Z"},
-		"no release":     {`{"packageManager":"pnpm@10.99.0"}`, integrity, good, "404"},
-		"sha1 integrity": {fixture(t), "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=", good, "not one sha512"},
+		"not pnpm":            {`{"packageManager":"yarn@4.0.0"}`, integrity, good, "not of the form pnpm@X.Y.Z"},
+		"sha256 hash":         {`{"packageManager":"pnpm@10.24.0+sha256.` + strings.Repeat("a", 64) + `"}`, integrity, good, "not of the form pnpm@X.Y.Z"},
+		"no release":          {`{"packageManager":"pnpm@10.99.0"}`, integrity, good, "404"},
+		"sha1 integrity":      {fixture(t), "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=", good, "not one sha512"},
+		"no engines.node":     {`{"packageManager":"pnpm@10.24.0"}`, integrity, good, "no engines.node"},
+		"engines.node unread": {`{"packageManager":"pnpm@10.24.0","engines":{"node":"~22.19.0"}}`, integrity, good, "cannot read"},
 		"corepack hash differs": {
 			`{"packageManager":"pnpm@10.24.0+sha512.` + strings.Repeat("a", 128) + `"}`,
 			integrity, good, "hashes pnpm 10.24.0 as",
@@ -162,6 +165,9 @@ func TestRefuses(t *testing.T) {
 			if after != c.containerfile {
 				t.Errorf("the Containerfile changed:\n%s", after)
 			}
+			if _, err := os.Stat(filepath.Join(dir, boundsFile)); err == nil {
+				t.Errorf("%s was written", boundsFile)
+			}
 		})
 	}
 }
@@ -170,7 +176,7 @@ func TestRefuses(t *testing.T) {
 // sha512 appended, as corepack writes it, gives the same pin.
 func TestCorepackHashMatches(t *testing.T) {
 	t.Parallel()
-	src := stub(t, `{"packageManager":"pnpm@10.24.0+sha512.`+sum+`"}`, integrity)
+	src := stub(t, `{"packageManager":"pnpm@10.24.0+sha512.`+sum+`","engines":{"node":"^22.19.0"}}`, integrity)
 	dir := repo(t, containerfile("10.23.0", "00"))
 	if code, _, stderr, after := runIn(t, src, dir); code != 0 || after != containerfile("10.24.0", sum) {
 		t.Errorf("exit %d, Containerfile:\n%s\nstderr:\n%s", code, after, stderr)
@@ -183,5 +189,109 @@ func TestUsage(t *testing.T) {
 	var out, errs strings.Builder
 	if code := run(t.Context(), []string{"extra"}, sources{}, &out, &errs); code != 2 {
 		t.Errorf("exit %d, want 2", code)
+	}
+}
+
+// nodeRule reads the bounds file in dir, which must hold one rule, and
+// returns it.
+func nodeRule(t *testing.T, dir string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, boundsFile)) //nolint:gosec // G304: the test's own temporary directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preset struct {
+		Schema       string           `json:"$schema"`
+		PackageRules []map[string]any `json:"packageRules"`
+	}
+	if err := json.Unmarshal(b, &preset); err != nil {
+		t.Fatalf("%s: %v\n%s", boundsFile, err, b)
+	}
+	if preset.Schema != "https://docs.renovatebot.com/renovate-schema.json" || len(preset.PackageRules) != 1 {
+		t.Fatalf("%s is not a preset of one rule:\n%s", boundsFile, b)
+	}
+	return preset.PackageRules[0]
+}
+
+// TestWritesNodeBounds checks the bounds file holds Node, both images and
+// the headers package, to the even majors engines.node admits, and that
+// -check then finds nothing stale.
+func TestWritesNodeBounds(t *testing.T) {
+	t.Parallel()
+	for engines, want := range map[string]string{
+		"^22.19.0":             `/^22\./`,
+		"^22.19.0 || ^24.22.1": `/^(22|24)\./`,
+	} {
+		t.Run(engines, func(t *testing.T) {
+			t.Parallel()
+			src := stub(t, `{"packageManager":"pnpm@10.24.0","engines":{"node":"`+engines+`"}}`, integrity)
+			dir := repo(t, containerfile("10.24.0", sum))
+			if code, _, stderr, _ := runIn(t, src, dir); code != 0 {
+				t.Fatalf("exit %d, want 0; stderr:\n%s", code, stderr)
+			}
+			rule := nodeRule(t, dir)
+			if got := rule["allowedVersions"]; got != want {
+				t.Errorf("allowedVersions %v, want %s", got, want)
+			}
+			names, _ := json.Marshal(rule["matchPackageNames"])
+			if string(names) != `["dhi.io/node","/^nodejs-\\d+-dev$/"]` {
+				t.Errorf("matchPackageNames %s", names)
+			}
+			if d, _ := rule["description"].(string); !strings.Contains(d, engines) {
+				t.Errorf("the description does not name engines.node %q: %q", engines, d)
+			}
+			if code, stdout, stderr, _ := runIn(t, src, dir, "-check"); code != 0 {
+				t.Errorf("-check after writing: exit %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestCheckFailsOnStaleBounds checks -check exits 1 when the bounds file
+// is missing or holds another bound, while the Containerfile is current,
+// and writes nothing.
+func TestCheckFailsOnStaleBounds(t *testing.T) {
+	t.Parallel()
+	src := stub(t, `{"packageManager":"pnpm@10.24.0","engines":{"node":"^22.19.0 || ^24.22.1"}}`, integrity)
+	written := repo(t, containerfile("10.24.0", sum))
+	if code, _, stderr, _ := runIn(t, src, written); code != 0 {
+		t.Fatalf("exit %d; stderr:\n%s", code, stderr)
+	}
+	current, err := os.ReadFile(filepath.Join(written, boundsFile)) //nolint:gosec // G304: the test's own temporary directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := strings.Replace(string(current), `/^(22|24)\\./`, `/^22\\./`, 1)
+	if stale == string(current) {
+		t.Fatalf("the bound to replace is not in:\n%s", current)
+	}
+	for name, text := range map[string]*string{"missing": nil, "another bound": &stale} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := repo(t, containerfile("10.24.0", sum))
+			path := filepath.Join(dir, boundsFile)
+			if text != nil {
+				if err := os.WriteFile(path, []byte(*text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, stdout, _, after := runIn(t, src, dir, "-check")
+			if code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			if !strings.Contains(stdout, boundsFile+" is stale") || !strings.Contains(stdout, `/^(22|24)\\./`) {
+				t.Errorf("stdout does not show the bound it wants:\n%s", stdout)
+			}
+			if after != containerfile("10.24.0", sum) {
+				t.Errorf("the Containerfile changed:\n%s", after)
+			}
+			b, err := os.ReadFile(path) //nolint:gosec // G304: the test's own temporary directory
+			switch {
+			case text == nil && err == nil:
+				t.Errorf("-check wrote %s", boundsFile)
+			case text != nil && string(b) != *text:
+				t.Errorf("-check rewrote %s:\n%s", boundsFile, b)
+			}
+		})
 	}
 }
