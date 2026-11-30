@@ -49,8 +49,8 @@
       "allowedVersions": "<23"
     },
     {
-      "description": "test/acceptance/testdata/carried-over/make-fixtures.sh pins upstream's Seerr image and Overseerr's by digest as the record of what made the committed carried-over fixtures, which nothing in CI runs. Those pins move only when the fixtures are made again, by hand, with that script, so Renovate proposes no update for anything in that folder. No manager reads a shell script today; this keeps any later one off it.",
-      "matchFileNames": ["test/acceptance/testdata/carried-over/**"],
+      "description": "The fixtures' builders pin what made the committed fixtures, which nothing in CI runs or builds: test/acceptance/testdata/carried-over/make-fixtures.sh pins upstream's Seerr image and Overseerr's by digest, and test/fixtures/Containerfile, which `just fixtures` builds, pins its DHI Go image by digest and its DHI packages by version. Those pins move only when the fixtures are made again, by hand, so Renovate proposes no update for anything in either folder. Renovate's dockerfile manager reads test/fixtures/Containerfile, as it reads every Containerfile; no manager reads a shell script today, and this keeps any later one off it.",
+      "matchFileNames": ["test/acceptance/testdata/carried-over/**", "test/fixtures/**"],
       "enabled": false
     },
     {

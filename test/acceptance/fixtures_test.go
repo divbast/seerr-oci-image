@@ -240,7 +240,10 @@ type answer struct {
 	Location string   `json:"location"`
 	Cookies  []string `json:"cookies"`
 	Type     string   `json:"type"`
-	Body     string   `json:"body"`
+	// Cache is Next's X-Nextjs-Cache header: HIT or MISS for an image
+	// its optimiser served from its cache, or did not.
+	Cache string `json:"cache"`
+	Body  string `json:"body"`
 }
 
 // inHTTPCode is Node that sends one request from inside the container:
@@ -262,7 +265,7 @@ process.stdin.on('end', async () => {
     const text = /^(text\/|application\/(json|javascript))/.test(type);
     process.stdout.write(JSON.stringify({
       status: res.status, location: res.headers.get('location') ?? '', cookies: res.headers.getSetCookie(),
-      type, body: text ? buf.toString() : buf.toString('base64'),
+      type, cache: res.headers.get('x-nextjs-cache') ?? '', body: text ? buf.toString() : buf.toString('base64'),
     }));
   } catch (e) {
     console.error(String(e.cause ?? e));

@@ -177,10 +177,10 @@ func TestNoReloadModal(t *testing.T) {
 		strings.Join(slices.Compact(slices.Sorted(slices.Values(tags))), " "))
 }
 
-// optimised asks Next's image optimiser, in s, for one of Seerr's own
+// optimisedIcon asks Next's image optimiser, in s, for one of Seerr's own
 // icons, 64 pixels wide, as WebP: the first such request writes Next's
 // cache, through /app/.next/cache, which leads to /config/cache/next.
-func optimised(tb testing.TB, s *seerr) answer {
+func optimisedIcon(tb testing.TB, s *seerr) answer {
 	tb.Helper()
 	a, err := inHTTP(tb.Context(), s.C, http.MethodGet, loopbackOrigin+"/_next/image?url=%2Fandroid-chrome-192x192.png&w=64&q=75",
 		map[string]string{"Accept": "image/webp"}, "")
@@ -236,7 +236,7 @@ func TestRunsWithoutTmp(t *testing.T) {
 	signIn(tb, s, setUp(tb, e, image, s))
 	login, err := s.get(tb.Context(), "/login")
 	checks.True("GET /login answers 200", err == nil && login.Status == http.StatusOK, errString(err))
-	img := optimised(tb, s)
+	img := optimisedIcon(tb, s)
 	checks.True("Next's optimiser answers 200 with WebP", img.Status == http.StatusOK && img.Type == "image/webp", img.Type)
 	checks.True("it cached the image in /config/cache/next/images", len(optimiserCache(tb, s)) > 0, "")
 	logHasLine(tb, s.C, readyLine)

@@ -15,11 +15,21 @@
 // NODE_EXTRA_CA_CERTS, and tls.crt and tls.key, which a test PostgreSQL
 // serves with. Then it prints readyLine.
 //
+// It also takes every notification Seerr's agents send
+// (server/lib/notifications/agents), as the services they send to:
+// Discord, Slack, ntfy, Pushover, Pushbullet, Telegram and a browser's
+// push service over HTTPS on 443, Gotify and a webhook receiver over HTTP
+// on 80, and mail over SMTP with STARTTLS on 587. Each keeps what it got as a JSON file under
+// FAKES_DIR/got, which a test reads (notify.go, smtp.go). The push
+// service decrypts what it gets with a subscription whose keys it makes
+// at its start and writes to FAKES_DIR as push.json (webpush.go).
+//
 // It prints a line for every request, `<service> "<method> <path>"
 // <status>`, the query left out and the request quoted as Go quotes a
 // string, or `<service> unanswered "<method> <path>"` for one it has no
 // answer to, and a line for what a test checks was sent: the film or
-// series a request adds to Radarr or Sonarr. It never prints a secret.
+// series a request adds to Radarr or Sonarr, and each notification, by
+// its agent alone. It never prints a secret.
 //
 // Its secrets come from its environment: FAKES_JELLYFIN_USER and
 // FAKES_JELLYFIN_PASSWORD, the Jellyfin administrator; FAKES_PLEX_TOKEN,
@@ -40,6 +50,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -74,9 +85,13 @@ const (
 const readyLine = "fakes: serving"
 
 // certNames are the names the certificate covers: those Seerr has written
-// in, Sonarr's, for its HTTPS port, and postgres, the name a test's
-// PostgreSQL serves the same certificate under.
-var certNames = []string{tmdbAPIHost, tmdbImageHost, plexTVHost, githubAPIHost, rawGitHubHost, "sonarr", "postgres"}
+// in, Sonarr's, for its HTTPS port, postgres, the name a test's
+// PostgreSQL serves the same certificate under, the notification
+// services', and the SMTP server's, for STARTTLS.
+var certNames = []string{
+	tmdbAPIHost, tmdbImageHost, plexTVHost, githubAPIHost, rawGitHubHost, "sonarr", "postgres",
+	discordHost, slackHost, ntfyHost, pushoverHost, pushbulletHost, telegramHost, pushHost, smtpHost,
+}
 
 func main() {
 	log.SetFlags(0)
@@ -109,6 +124,17 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	in, err := newInbox(dir)
+	if err != nil {
+		return err
+	}
+	push, err := newPushService()
+	if err != nil {
+		return err
+	}
+	if werr := writeSubscription(dir, push.subscription()); werr != nil {
+		return werr
+	}
 	sonarr := newArr("sonarr", key)
 	byHost := map[string]http.Handler{
 		tmdbAPIHost:   logged("tmdb", tmdbAPI()),
@@ -117,7 +143,9 @@ func run() error {
 		githubAPIHost: logged("github", githubAPI()),
 		rawGitHubHost: logged("raw.githubusercontent", rawGitHub()),
 		"sonarr":      logged("sonarr-tls", sonarr),
+		pushHost:      push.handler(in),
 	}
+	maps.Copy(byHost, notifyHTTPS(in))
 	servers := map[int]http.Handler{
 		jellyfinPort: logged("jellyfin", jf),
 		plexPort:     logged("plex", plexServer(token)),
@@ -125,11 +153,19 @@ func run() error {
 		radarrPort:   logged("radarr", newArr("radarr", key)),
 	}
 	tlsConfig := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	errs := make(chan error, len(servers)+2)
+	errs := make(chan error, len(servers)+4)
 	for port, h := range servers {
 		go func() { errs <- serve(port, h, nil) }()
 	}
-	go func() { errs <- serve(httpsPort, hosts(byHost), tlsConfig) }()
+	go func() { errs <- serve(httpsPort, hosts("https", byHost), tlsConfig) }()
+	go func() { errs <- serve(notifyPort, hosts("http", notifyHTTP(in)), nil) }()
+	go func() {
+		ln, lerr := listen(smtpPort)
+		if lerr == nil {
+			lerr = serveSMTP(ln, in, tlsConfig)
+		}
+		errs <- lerr
+	}()
 	go func() { errs <- serve(sonarrTLSPort, logged("sonarr-tls", sonarr), tlsConfig) }()
 	// A listener that failed to open says so at once
 	select {
@@ -141,9 +177,14 @@ func run() error {
 	return <-errs
 }
 
+// listen listens on port, on every address.
+func listen(port int) (net.Listener, error) {
+	return (&net.ListenConfig{}).Listen(context.Background(), "tcp", fmt.Sprintf(":%d", port))
+}
+
 // serve serves h on port, over TLS with config when it is not nil.
 func serve(port int, h http.Handler, config *tls.Config) error {
-	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", fmt.Sprintf(":%d", port))
+	ln, err := listen(port)
 	if err != nil {
 		return err
 	}
@@ -155,8 +196,8 @@ func serve(port int, h http.Handler, config *tls.Config) error {
 }
 
 // hosts sends each request to the handler for the name it asks for, and
-// answers 421 to a name it has none for.
-func hosts(byHost map[string]http.Handler) http.Handler {
+// answers 421 to a name it has none for, printing it under scheme.
+func hosts(scheme string, byHost map[string]http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
@@ -164,7 +205,7 @@ func hosts(byHost map[string]http.Handler) http.Handler {
 		}
 		h, ok := byHost[host]
 		if !ok {
-			log.Printf("https unanswered %s", strconv.Quote(r.Method+" "+host+r.URL.Path))
+			log.Printf("%s unanswered %s", scheme, strconv.Quote(r.Method+" "+host+r.URL.Path))
 			http.Error(w, "no such host here", http.StatusMisdirectedRequest)
 			return
 		}
@@ -261,6 +302,21 @@ func writeCertificates(dir string) (tls.Certificate, error) {
 		}
 	}
 	return tls.X509KeyPair(certPEM, keyPEM)
+}
+
+// writeSubscription writes sub to dir as push.json, for a test to
+// register with Seerr as a browser does.
+func writeSubscription(dir string, sub subscription) error {
+	b, err := json.Marshal(sub)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }() // the write was checked
+	return root.WriteFile("push.json", b, 0o644)
 }
 
 // writeJSON answers status with v as JSON.

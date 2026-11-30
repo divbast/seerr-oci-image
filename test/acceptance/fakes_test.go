@@ -24,13 +24,15 @@ const fakesPackage = "./test/acceptance/fakes"
 const fakesReady = "fakes: serving"
 
 // The names the fakes answer to on a test's network: those Seerr has
-// written in, which they serve over HTTPS on 443, and those a user types
-// into Seerr's settings, each served on its own port. postgres is not
-// theirs: it is the name a test's PostgreSQL serves their certificate
-// under.
+// written in, and the notification services a user pastes a URL of,
+// which they serve over HTTPS on 443; and those a user types into Seerr's
+// settings, each served on its own port. postgres is not theirs: it is
+// the name a test's PostgreSQL serves their certificate under.
 var fakeNames = []string{
 	"api.themoviedb.org", "image.tmdb.org", "plex.tv", "api.github.com", "raw.githubusercontent.com",
 	"jellyfin", "plex", "sonarr", "radarr",
+	"discord.com", "hooks.slack.com", "ntfy.sh", "api.pushover.net", "api.pushbullet.com", "api.telegram.org",
+	"updates.push.services.mozilla.com", "smtp", "gotify", "webhook",
 }
 
 // The ports of the fakes a user names in Seerr's settings: each server's

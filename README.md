@@ -555,6 +555,9 @@ the last one and before its own daily slot.
   `DHI_TOKEN` set, it verifies that layer's.
 - `just test` builds, then runs the acceptance suite against the image,
   under `ENGINE`, docker unless it says podman.
+- `just fixtures` makes the acceptance suite's image fixtures again, in
+  `test/fixtures/images`, in `test/fixtures/Containerfile`'s build, never
+  on the host.
 - `just lint` runs every lint gate, and needs a running Docker daemon, for
   `docker build --check`, logged in to dhi.io for the .NET and Python
   layers' images, which it reads and, for the .NET layer, runs; and the

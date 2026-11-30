@@ -69,6 +69,11 @@ lint:
 pins-check:
     go run ./cmd/divbast-pins -check
 
+# Make the acceptance suite's image fixtures again, in
+# test/fixtures/Containerfile's build, never on the host
+fixtures:
+    {{ ENGINE }} build -f test/fixtures/Containerfile --output type=local,dest=test/fixtures/images test/fixtures
+
 # Every gate. Run before committing
 ci:
     {{ just_executable() }} lint test archive scan

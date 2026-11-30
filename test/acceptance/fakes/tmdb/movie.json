@@ -13,7 +13,7 @@
   "backdrop_path": "/fixture-film-backdrop.jpg",
   "poster_path": "/fixture-film-poster.jpg",
   "belongs_to_collection": null,
-  "budget": 0,
+  "budget": 1234567,
   "genres": [
     {
       "id": 18,

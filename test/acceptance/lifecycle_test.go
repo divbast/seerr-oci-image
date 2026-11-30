@@ -172,7 +172,7 @@ func TestNoWritesOutsideConfig(t *testing.T) {
 	signIn(tb, s, setUp(tb, e, image, s))
 	login, err := s.get(tb.Context(), "/login")
 	checks.True("GET /login answers 200", err == nil && login.Status == http.StatusOK, errString(err))
-	img := optimised(tb, s)
+	img := optimisedIcon(tb, s)
 	checks.True("Next's optimiser answers 200 with WebP", img.Status == http.StatusOK && img.Type == "image/webp", img.Type)
 	cached := optimiserCache(tb, s)
 	checks.True("it cached the image in /config/cache/next/images, through /app/.next/cache", len(cached) > 0, "")

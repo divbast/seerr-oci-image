@@ -515,11 +515,13 @@ Once in place, these hold of it, and of SABnzbd:
   is the exception, since a build stage has bash and no Go: it stays bash,
   under ShellCheck `enable=all`, shfmt and `set -euo pipefail`, with a Go
   test that runs it against fixtures and sees each way it can fail fail
-- **The carried-over fixtures' image pins never move on their own.**
+- **The fixtures' pins never move on their own.**
   `test/acceptance/testdata/carried-over/make-fixtures.sh` pins upstream's
-  Seerr image and Overseerr's by digest: they record what made the
-  committed fixtures, which nothing in CI runs, and move only when the
-  fixtures are made again, by hand, with that script. `renovate.json`
-  turns Renovate off for that folder
+  Seerr image and Overseerr's by digest, and `test/fixtures/Containerfile`,
+  which `just fixtures` builds into `test/fixtures/images`, never on the
+  host, pins its DHI Go image and DHI packages: they record what made the
+  committed fixtures, which nothing in CI runs or builds, and move only
+  when the fixtures are made again, by hand. `renovate.json` turns
+  Renovate off for both folders
 - A test suite that has never failed proves nothing. When adding a check, prove
   it can fail before trusting it
