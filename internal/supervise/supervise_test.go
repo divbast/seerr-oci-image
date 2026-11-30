@@ -66,6 +66,46 @@ func TestForwardsSIGTERM(t *testing.T) { //nolint:paralleltest // signals this p
 	}
 }
 
+// TestStopBeforeReady: a stop that comes once Node is started, but before
+// it is set up, still reaches it, and ends as a stop: Node dies of the
+// SIGTERM before its own handlers exist.
+func TestStopBeforeReady(t *testing.T) { //nolint:paralleltest // signals this process, which every Run in it would catch
+	argv, env, dir := node(t, "slow")
+	done := start(t, argv, env)
+	// Run listens for the stop before it starts Node, which writes started
+	// first of all
+	waitFile(t, filepath.Join(dir, "started"), done)
+	signalPID1(t, syscall.SIGTERM)
+	if r := finish(t, done); r.code != 0 || r.err != nil {
+		t.Errorf("Run() = %d, %v after a SIGTERM before Node was ready, want 0, nil", r.code, r.err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+		t.Error("the fake Node got ready, so the stop did not end it before then")
+	}
+}
+
+// TestSecondStopIgnored: a second stop, of either kind, sends Node
+// nothing more: one SIGTERM, once.
+func TestSecondStopIgnored(t *testing.T) { //nolint:paralleltest // signals this process, which every Run in it would catch
+	argv, env, dir := node(t, "count")
+	done := start(t, argv, env)
+	waitReady(t, dir, done)
+	signalPID1(t, syscall.SIGTERM)
+	waitFile(t, filepath.Join(dir, "first"), done)
+	signalPID1(t, syscall.SIGTERM)
+	signalPID1(t, syscall.SIGINT)
+	if r := finish(t, done); r.code != 0 || r.err != nil {
+		t.Errorf("Run() = %d, %v after three stops, want 0, nil", r.code, r.err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "signals")) //nolint:gosec // G304: the test's own folder
+	if err != nil {
+		t.Fatalf("the fake Node recorded nothing: %v", err)
+	}
+	if want := syscall.SIGTERM.String(); string(got) != want {
+		t.Errorf("the fake Node got %q, want one %q", got, want)
+	}
+}
+
 // TestOwnExitPassesCode: a Node that exits on its own, as Seerr does with
 // 1 on a start-up error and with 0 on a failed settings migration, passes
 // its code on.

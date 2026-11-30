@@ -11,9 +11,10 @@
 //	divbast-seerr version  print the version
 //
 // serve refuses a PORT other than 8080, which the image serves on; checks
-// it can write /config, and each of the files and folders in it that
-// Seerr writes, where they already exist; creates /config/tmp, which
-// TMPDIR names for Seerr, and /config/cache/next, where the image's
+// /config is there, and that it can write it, and each of the files and
+// folders in it that Seerr writes, where they already exist; creates
+// /config/tmp, which TMPDIR names for Seerr, and empties it of what a run
+// that was killed left there, and /config/cache/next, where the image's
 // /app/.next/cache leads, so that Next's image optimiser caches in
 // /config; and runs Seerr's server unchanged, in /app:
 //
@@ -22,8 +23,9 @@
 // with its environment, and NODE_ENV=production, CONFIG_DIRECTORY=/config,
 // PORT=8080, TMPDIR=/config/tmp and XDG_CACHE_HOME=/config/cache in place
 // of any it holds. A SIGTERM or SIGINT it gets becomes one SIGTERM to
-// Node, which exits on it at once; such a stop exits 0. When Node ends on
-// its own, serve exits with its code. It writes none of Seerr's settings.
+// Node, which exits on it at once; such a stop exits 0, as does one that
+// comes before Node starts, or after it ends. When Node ends on its own,
+// serve exits with its code. It writes none of Seerr's settings.
 //
 // health prints nothing when Seerr answers GET /api/v1/settings/public
 // with 200 and a JSON object whose initialized is true or false, and
@@ -50,6 +52,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -69,7 +72,7 @@ const (
 	// Next's own folder and SQLite's fallback path are relative to it.
 	appDir = "/app"
 	// port is the one port the image serves on.
-	port = "8080"
+	port = 8080
 	// owner is the image's user and group, whom /config must belong to.
 	owner = "65532:65532"
 )
@@ -118,7 +121,8 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "serve":
-		os.Exit(serve(context.Background(), configDir, os.Environ(), runIn, os.Stderr))
+		s, ctx := catchStops()
+		os.Exit(s.exit(serve(ctx, configDir, os.Environ(), s.running(runIn), os.Stderr)))
 	case "health":
 		os.Exit(health(context.Background(), os.Stderr))
 	case "version":
@@ -145,14 +149,20 @@ func runIn(ctx context.Context, dir string, argv, env []string) (int, error) {
 }
 
 // serve prepares dir for Seerr and runs Seerr's server through run, in
-// appDir, with environ less what the image fixes, and plus it. It returns
-// the exit code, after one line to stderr when something failed.
+// appDir, with environ less what the image fixes, and plus it, unless ctx
+// has ended first: a stop, which it returns 0 for. It returns the exit
+// code, after one line to stderr when something failed.
 func serve(ctx context.Context, dir string, environ []string, run runFunc, stderr io.Writer) int {
+	want := strconv.Itoa(port)
 	for _, kv := range environ {
-		if v, ok := strings.CutPrefix(kv, "PORT="); ok && v != "" && v != port {
-			complain(stderr, "PORT is %s; this image serves on %s, so leave PORT unset", v, port)
+		if v, ok := strings.CutPrefix(kv, "PORT="); ok && v != "" && v != want {
+			complain(stderr, "PORT is %s; this image serves on %s, so leave PORT unset", v, want)
 			return 1
 		}
+	}
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		complain(stderr, "%s does not exist. Seerr keeps all its state there, so mount a volume or a folder at %s", dir, dir)
+		return 1
 	}
 	if err := writable(dir); err != nil {
 		complain(stderr, "%s cannot be written by uid %d (%v). %s", dir, os.Getuid(), reason(err), giveAll(dir))
@@ -163,6 +173,10 @@ func serve(ctx context.Context, dir string, environ []string, run runFunc, stder
 		return 1
 	}
 	tmp, cache := filepath.Join(dir, "tmp"), filepath.Join(dir, "cache")
+	if err := unlink(tmp); err != nil {
+		complain(stderr, "could not replace %s with a folder: %v. %s", tmp, reason(err), giveAll(dir))
+		return 1
+	}
 	for _, d := range []struct {
 		path string
 		mode fs.FileMode
@@ -172,8 +186,12 @@ func serve(ctx context.Context, dir string, environ []string, run runFunc, stder
 			return 1
 		}
 	}
+	if err := empty(tmp); err != nil {
+		complain(stderr, "could not empty %s: %v. %s", tmp, reason(err), giveAll(dir))
+		return 1
+	}
 	fixed := []string{
-		"NODE_ENV=production", "CONFIG_DIRECTORY=" + dir, "PORT=" + port,
+		"NODE_ENV=production", "CONFIG_DIRECTORY=" + dir, "PORT=" + want,
 		"TMPDIR=" + tmp, "XDG_CACHE_HOME=" + cache,
 	}
 	env := make([]string, 0, len(environ)+len(fixed))
@@ -183,6 +201,9 @@ func serve(ctx context.Context, dir string, environ []string, run runFunc, stder
 		}
 	}
 	env = append(env, fixed...)
+	if ctx.Err() != nil {
+		return 0 // stopped before Node started
+	}
 	code, err := run(ctx, appDir, node, env)
 	if err != nil {
 		complain(stderr, "%v", err)
@@ -276,6 +297,38 @@ func reason(err error) error {
 	return err
 }
 
+// unlink removes what is at path when it is not a real folder: a link,
+// which is removed itself, never what it leads to, or a file. MkdirAll
+// then makes a real folder there, and empty never empties a folder
+// outside /config through a link.
+func unlink(path string) error {
+	fi, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil // MkdirAll makes it
+	case err != nil:
+		return err
+	case fi.IsDir():
+		return nil
+	}
+	return os.Remove(path)
+}
+
+// empty removes everything in dir, a real folder, and keeps dir. A link
+// in it is removed, never followed.
+func empty(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // giveAll says what to do when something in dir is not this user's to
 // write.
 func giveAll(dir string) string {
@@ -286,7 +339,7 @@ func giveAll(dir string) string {
 // health checks Seerr, as package probe does.
 func health(ctx context.Context, stderr io.Writer) int {
 	return probe.Probe(ctx, probe.Options{
-		Origin: "http://127.0.0.1:" + port, Within: within, Port: 8080, Proc: "/proc",
+		Origin: "http://127.0.0.1:" + strconv.Itoa(port), Within: within, Port: port, Proc: "/proc",
 	}, stderr)
 }
 

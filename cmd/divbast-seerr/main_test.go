@@ -331,6 +331,122 @@ func TestServeMakesDirs(t *testing.T) {
 	}
 }
 
+// TestServeEmptiesTmp: serve empties /config/tmp before Node starts,
+// so that the temporary files of a run that was killed do not pile up
+// there; it keeps the folder itself, and removes a link in it without
+// following it.
+func TestServeEmptiesTmp(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.MkdirAll(filepath.Join(tmp, "sub", "deeper"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"left.part", "sub/part", "sub/deeper/more"} {
+		if err := os.WriteFile(filepath.Join(tmp, f), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := filepath.Join(t.TempDir(), "kept")
+	if err := os.WriteFile(kept, []byte("elsewhere"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Dir(kept), filepath.Join(tmp, "link")); err != nil {
+		t.Fatal(err)
+	}
+	var r recorder
+	var stderr bytes.Buffer
+	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+		t.Fatalf("serve() = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
+	}
+	left, err := os.ReadDir(tmp)
+	if err != nil || len(left) != 0 {
+		t.Errorf("%s holds %v, %v; want it there, and empty", tmp, left, err)
+	}
+	if b, err := os.ReadFile(kept); err != nil || string(b) != "elsewhere" { //nolint:gosec // G304: the test's own file
+		t.Errorf("the file the link led to is now %q, %v; want it untouched", b, err)
+	}
+}
+
+// TestServeReplacesLinkedTmp: a /config/tmp that is a link, to a folder
+// outside /config, or anything else but a folder, is removed itself,
+// never what it leads to, and a real folder of mode 0700 made in its
+// place, which serve then empties: emptying the link would empty the
+// folder it leads to.
+func TestServeReplacesLinkedTmp(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		make func(t *testing.T, tmp string) (check func(t *testing.T))
+	}{
+		{"link to a folder", func(t *testing.T, tmp string) func(t *testing.T) {
+			t.Helper()
+			outside := t.TempDir()
+			kept := filepath.Join(outside, "kept")
+			if err := os.WriteFile(kept, []byte("elsewhere"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, tmp); err != nil {
+				t.Fatal(err)
+			}
+			return func(t *testing.T) {
+				t.Helper()
+				if b, err := os.ReadFile(kept); err != nil || string(b) != "elsewhere" { //nolint:gosec // G304: the test's own file
+					t.Errorf("the file in the folder tmp led to is now %q, %v; want it untouched", b, err)
+				}
+			}
+		}},
+		{"link to nothing", func(t *testing.T, tmp string) func(t *testing.T) {
+			t.Helper()
+			if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), tmp); err != nil {
+				t.Fatal(err)
+			}
+			return func(*testing.T) {}
+		}},
+		{"a file", func(t *testing.T, tmp string) func(t *testing.T) {
+			t.Helper()
+			if err := os.WriteFile(tmp, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return func(*testing.T) {}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			tmp := filepath.Join(dir, "tmp")
+			check := tt.make(t, tmp)
+			var r recorder
+			var stderr bytes.Buffer
+			if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+				t.Fatalf("serve() = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
+			}
+			check(t)
+			fi, err := os.Lstat(tmp)
+			if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+				t.Errorf("%s: %v, %v; want a real folder of mode 0700", tmp, fi, err)
+			}
+			if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+				t.Errorf("%s holds %v, %v; want it empty", tmp, left, err)
+			}
+		})
+	}
+}
+
+// TestServeNeedsConfigMounted: with no /config at all, the line says the
+// image needs one mounted there, not a chown of a folder that is not
+// there.
+func TestServeNeedsConfigMounted(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "config")
+	var r recorder
+	var stderr bytes.Buffer
+	want := "divbast-seerr: " + dir + " does not exist. Seerr keeps all its state there, so mount a volume or a folder at " + dir + "\n"
+	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 1 || r.calls != 0 || stderr.String() != want {
+		t.Errorf("serve() with no %s = %d, %d starts, %q; want 1, none, %q", dir, code, r.calls, stderr.String(), want)
+	}
+}
+
 // TestServeJudgesLinkedEntryByTarget: the check on what Seerr writes
 // follows a link, since it only reads, and so judges the place Seerr would
 // write to: a logs/ linked to a folder that uid 65532 can write passes,

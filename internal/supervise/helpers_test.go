@@ -60,6 +60,43 @@ func fake(mode, dir string) int {
 			return 2
 		}
 		sleepForever()
+	case "slow":
+		// Started, and not set up for a while: SIGTERM, if it comes then,
+		// kills it by the kernel's default action
+		if !write(filepath.Join(dir, "started"), "") {
+			return 2
+		}
+		time.Sleep(time.Second)
+		sig := notify(syscall.SIGTERM)
+		if !ready(dir, os.Getpid()) {
+			return 2
+		}
+		<-sig
+		return 143
+	case "count":
+		// Records every signal it gets for a while after the first, then
+		// exits 143, as Node would have on the first
+		sig := notify(syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
+		if !ready(dir, os.Getpid()) {
+			return 2
+		}
+		got := []string{(<-sig).String()}
+		if !write(filepath.Join(dir, "first"), "") {
+			return 2
+		}
+		for end := time.After(300 * time.Millisecond); ; {
+			select {
+			case s := <-sig:
+				got = append(got, s.String())
+				continue
+			case <-end:
+			}
+			break
+		}
+		if !write(filepath.Join(dir, "signals"), strings.Join(got, ",")) {
+			return 2
+		}
+		return 143
 	case "exit0":
 		return 0
 	case "exit1":
@@ -179,6 +216,23 @@ func finish(t *testing.T, done <-chan result) result {
 		t.Fatal("Run did not return")
 		return result{}
 	}
+}
+
+// waitFile waits for the fake Node to write path, or fails once Run has
+// returned instead.
+func waitFile(t *testing.T, path string, done <-chan result) {
+	t.Helper()
+	for end := time.Now().Add(waitFor); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		select {
+		case r := <-done:
+			t.Fatalf("Run returned %d, %v before %s was written", r.code, r.err, path)
+		default:
+		}
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+	}
+	t.Fatalf("%s was never written", path)
 }
 
 // waitReady waits for the fake Node to be set up, and returns the PID
