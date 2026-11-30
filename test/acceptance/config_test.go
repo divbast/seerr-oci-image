@@ -5,7 +5,14 @@ package acceptance
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,3 +170,187 @@ func TestServeRefusals(t *testing.T) {
 		})
 	}
 }
+
+// notEveryAddress is the line the shipped probe prints when Seerr listens
+// on 8080 on loopback alone, as HOST=127.0.0.1 has it.
+const notEveryAddress = "listen: 8080 is not listened on every address: Seerr listens on it only on loopback (127.0.0.1), " +
+	"so nothing outside the container reaches it. It must listen on every address: leave HOST unset, or set it to :: or " +
+	"0.0.0.0, and restart the container"
+
+// unhealthyWithin bounds the engine's verdict, with the check run every
+// healthQuick.
+const (
+	unhealthyWithin = time.Minute
+	healthQuick     = "2s"
+)
+
+// TestHostLoopbackUnhealthy starts the image with HOST=127.0.0.1, as a
+// compose file copied from upstream's documentation for building from
+// source sets it: Seerr starts and listens on loopback alone, so the
+// shipped probe fails with the line saying 8080 is not listened on every
+// address and what to change, and the engine, running the image's own
+// check every healthQuick rather than every 30 s, marks the container
+// unhealthy, with that line in its health log. Every page still renders,
+// since Seerr's pages ask its API on HOST.
+func TestHostLoopbackUnhealthy(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	tb := redacting(t)
+	spec := seerrSpec(e, image, isolated(tb, e), harness.Contract(tmpfsSize), configVolume(tb, e))
+	spec.Env = map[string]string{"HOST": "127.0.0.1"}
+	spec.Extra = append(spec.Extra, "--health-interval", healthQuick, "--health-start-period", healthQuick, "--health-retries", "2")
+	c, err := e.Start(tb.Context(), tb, &spec)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	checks := harness.NewChecks(tb)
+	// Seerr names the address it listens on when HOST is set
+	logHasLine(tb, c, "Server ready on 127.0.0.1 port 8080")
+	hideKey(tb, c)
+	code, out, err := probeHealth(tb.Context(), c)
+	checks.True("the shipped probe fails, saying 8080 is not listened on every address",
+		err == nil && code == 1 && out == notEveryAddress, fmt.Sprintf("exit %d: %s %v", code, out, err))
+
+	var health *harness.Health
+	err = harness.Poll(tb.Context(), unhealthyWithin, healthEvery, func(ctx context.Context) error {
+		in, ierr := c.Inspect(ctx)
+		if ierr != nil {
+			return harness.NotYet(ierr)
+		}
+		if health = in.State.Health; health == nil || health.Status != "unhealthy" {
+			return harness.NotYet(errors.New("not unhealthy yet"))
+		}
+		return nil
+	})
+	checks.True(e.Name()+" marks the container unhealthy", err == nil, errString(err))
+	logged := health != nil && slices.ContainsFunc(health.Log, func(l harness.HealthLog) bool {
+		return strings.TrimSpace(l.Output) == notEveryAddress
+	})
+	checks.True(e.Name()+"'s health log holds the line", logged, "")
+
+	key, err := apiKey(tb.Context(), c)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	s := &seerr{C: c, Network: spec.Network, key: key}
+	servesPage(tb, s, "/setup")
+	u := setUp(tb, e, image, s)
+	signIn(tb, s, u)
+	servesPage(tb, s, "/login")
+}
+
+// carriedOver is where the carried-over /config folders are, which
+// testdata/carried-over/make-fixtures.sh made, and fixtureDir where a
+// preparing container sees one.
+const (
+	carriedOver = "testdata/carried-over"
+	fixtureDir  = "/fixture"
+)
+
+// carryOverCode is Node that copies the fixture at fixtureDir into
+// /config, and gives /config and all in it to the uid and gid
+// process.argv[1] names, as a user's chown -R does.
+const carryOverCode = `fs.cpSync('/fixture', '/config', { recursive: true });
+const id = Number(process.argv[1]);
+for (const p of fs.readdirSync('/config', { recursive: true })) fs.lchownSync('/config/' + p, id, id);
+fs.chownSync('/config', id, id);
+`
+
+// carriedUser is the local user upstream's image made in the seerr
+// fixture, with their password: a test fixture's, in the open.
+var carriedUser = localUser{Email: "carried@example.test", Password: "carried-over-password"}
+
+// TestCarriedOverConfig carries a /config over from upstream's image and
+// from Overseerr's, each as that image left it (testdata/carried-over),
+// owned by uid 1000, upstream's user: the image refuses it, with the line
+// that says to chown it to 65532. Once chowned, as that line says, Seerr
+// starts on it. Upstream's keeps its settings, its API key and the
+// application title, and its users, the local one signing in with the
+// password upstream's bcrypt hashed. Overseerr's, whose settings name no
+// media server, migrates: Seerr logs the migration, and the settings now
+// name Plex, and Seerr's title in place of Overseerr's.
+func TestCarriedOverConfig(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	for _, from := range []string{"seerr", "overseerr"} {
+		t.Run(from, func(t *testing.T) {
+			t.Parallel()
+			tb := redacting(t)
+			dir, err := filepath.Abs(filepath.Join(carriedOver, from))
+			if err != nil {
+				tb.Fatal(err)
+			}
+			fixture := harness.Mount{Source: dir, Target: fixtureDir, ReadOnly: true}
+			var settings struct {
+				Main struct {
+					APIKey string `json:"apiKey"`
+				} `json:"main"`
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				tb.Fatal(err)
+			}
+			data, err := root.ReadFile("settings.json")
+			_ = root.Close() // read-only, so nothing to lose
+			if err != nil {
+				tb.Fatal(err)
+			}
+			if err = json.Unmarshal(data, &settings); err != nil {
+				tb.Fatal(err)
+			}
+			tb.hide(settings.Main.APIKey)
+			vol := configVolume(tb, e)
+			prepareWith(tb, e, image, []harness.Mount{vol, fixture}, carryOverCode, "1000")
+			spec := seerrSpec(e, image, "none", harness.Contract(tmpfsSize), vol)
+			refusal(tb, e, &spec, cannotWrite("/config", "permission denied"))
+
+			prepareWith(tb, e, image, []harness.Mount{vol, fixture}, carryOverCode, "65532")
+			s := startSeerr(tb, e, image, harness.Contract(tmpfsSize), vol)
+			checks := harness.NewChecks(tb)
+			// Overseerr's carries no user, for the API key to act as, so
+			// the settings are read from Seerr's own file
+			out, err := inNode(tb.Context(), s.C, "", `process.stdout.write(require('node:fs').readFileSync(process.argv[1], 'utf8'))`,
+				settingsJSON)
+			if err != nil {
+				tb.Fatal(err)
+			}
+			var now struct {
+				Main struct {
+					APIKey           string `json:"apiKey"`
+					ApplicationTitle string `json:"applicationTitle"`
+					MediaServerType  int    `json:"mediaServerType"`
+				} `json:"main"`
+			}
+			if err = json.Unmarshal([]byte(out), &now); err != nil {
+				tb.Fatal(err)
+			}
+			main := now.Main
+			checks.True("Seerr keeps the carried-over API key", main.APIKey == settings.Main.APIKey, "")
+			if from == "overseerr" {
+				logHasLine(tb, s.C, "Overseerr to Seerr migration completed successfully")
+				checks.True("the settings now name Plex, and Seerr's title", main.MediaServerType == plexServer &&
+					main.ApplicationTitle == "Seerr", main.ApplicationTitle)
+				return
+			}
+			harness.Equal(checks, "Seerr keeps the carried-over title", "Carried Over", main.ApplicationTitle)
+			var users struct {
+				Results []struct {
+					Email string `json:"email"`
+				} `json:"results"`
+			}
+			s.api(tb, http.MethodGet, "/api/v1/user?take=10&sort=created", nil, http.StatusOK, &users)
+			emails := make([]string, 0, len(users.Results))
+			for _, u := range users.Results {
+				emails = append(emails, u.Email)
+			}
+			slices.Sort(emails)
+			harness.Equal(checks, "Seerr keeps the carried-over users", "admin@example.test, carried@example.test",
+				strings.Join(emails, ", "))
+			signIn(tb, s, carriedUser)
+		})
+	}
+}
+
+// plexServer is the media server type Seerr records for Plex
+// (MediaServerType.PLEX in server/constants/server.ts).
+const plexServer = 1

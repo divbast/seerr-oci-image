@@ -4,70 +4,21 @@
 package acceptance
 
 import (
-	"context"
+	"bytes"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
-	"fmt"
-	"net"
 	"net/http"
-	"strconv"
+	"slices"
 	"strings"
-	"time"
+	"testing"
 
 	"github.com/divbast/ci/harness"
 )
 
-// jellyfinPort is where the fake Jellyfin listens, Jellyfin's own port.
-const jellyfinPort = 8096
-
 // jellyfinServer is the media server type Seerr's setup API takes for
 // Jellyfin (MediaServerType.JELLYFIN in server/constants/server.ts).
 const jellyfinServer = 2
-
-// fakeJellyfinCode is Node that answers, on jellyfinPort, the Jellyfin
-// calls Seerr's setup makes, and nothing else: the sign-in of the one
-// administrator whose name and password are in its environment, as
-// FAKE_JELLYFIN_USER and FAKE_JELLYFIN_PASSWORD, never on its command
-// line (POST /Users/AuthenticateByName, 401 for any other), the server's name
-// (GET /System/Info/Public), and the API key Seerr makes for itself (POST,
-// then GET, /Auth/Keys). Everything else is a 404, which Seerr's later
-// calls, its avatar check and its scans, take as a server with nothing to
-// say. It writes nothing anywhere.
-const fakeJellyfinCode = `const http = require('node:http');
-const user = process.env.FAKE_JELLYFIN_USER, password = process.env.FAKE_JELLYFIN_PASSWORD;
-const account = {
-  Id: 'f0000000000000000000000000000001', Name: user,
-  ServerId: 'f0000000000000000000000000000002', Policy: { IsAdministrator: true },
-};
-const keys = [];
-http.createServer((req, res) => {
-  let body = '';
-  req.on('data', (d) => { body += d; });
-  req.on('end', () => {
-    const url = new URL(req.url, 'http://jellyfin');
-    const send = (status, value) => {
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(value === undefined ? '' : JSON.stringify(value));
-    };
-    switch (req.method + ' ' + url.pathname) {
-    case 'POST /Users/AuthenticateByName': {
-      let creds = {};
-      try { creds = JSON.parse(body); } catch {}
-      return creds.Username === user && creds.Pw === password
-        ? send(200, { User: account, AccessToken: 'f0000000000000000000000000000003' }) : send(401);
-    }
-    case 'GET /System/Info/Public':
-      return send(200, { ServerName: 'divbast test', Id: account.ServerId, Version: '10.10.7' });
-    case 'POST /Auth/Keys':
-      keys.push({ AppName: url.searchParams.get('App'), AccessToken: 'f000000000000000000000000000000' + keys.length });
-      return send(204);
-    case 'GET /Auth/Keys':
-      return send(200, { Items: keys, TotalRecordCount: keys.length });
-    }
-    send(404, {});
-  });
-}).listen(8096);
-`
 
 // secret returns a new random secret, which r hides from then on.
 func secret(r *redactor) string {
@@ -81,68 +32,41 @@ func secret(r *redactor) string {
 	return s
 }
 
-// fakeWithin bounds the fake Jellyfin's start, to its first answer.
-const fakeWithin = 30 * time.Second
-
-// fakeJellyfin starts the fake Jellyfin on s's network, as the image's own
-// Node under the contract, for the administrator user with password, and
-// returns its address there once it answers Seerr's container: GET
-// /System/Info/Public, from inside s, answers 200.
-func fakeJellyfin(r *redactor, e harness.Engine, image string, s *seerr, user, password string) string {
-	r.Helper()
-	c, err := e.Start(r.Context(), r, &harness.RunSpec{
-		Image: image, Network: s.Network, Confine: harness.Contract(tmpfsSize),
-		Env:        map[string]string{"FAKE_JELLYFIN_USER": user, "FAKE_JELLYFIN_PASSWORD": password},
-		Entrypoint: []string{nodeBin}, Args: []string{"-e", fakeJellyfinCode},
-		Extra: engineLogs(e),
-	})
-	if err != nil {
-		r.Fatal(err)
-	}
-	in, err := c.Inspect(r.Context())
-	if err != nil {
-		r.Fatal(err)
-	}
-	if in.IP == "" {
-		r.Fatalf("the fake Jellyfin %s has no address on %s", c, s.Network)
-	}
-	url := "http://" + net.JoinHostPort(in.IP, strconv.Itoa(jellyfinPort)) + "/System/Info/Public"
-	err = harness.Poll(r.Context(), fakeWithin, healthEvery, func(ctx context.Context) error {
-		a, herr := inHTTP(ctx, s.C, http.MethodGet, url, nil, "")
-		switch {
-		case herr != nil:
-			return harness.NotYet(herr)
-		case a.Status != http.StatusOK:
-			return harness.NotYet(fmt.Errorf("it answered %d", a.Status))
-		}
-		return nil
-	})
-	if err != nil {
-		r.Fatalf("the fake Jellyfin %s never answered GET %s from Seerr's container within %s: %v", c, url, fakeWithin, err)
-	}
-	return in.IP
-}
-
 // localUser is a Seerr user who signs in with a password: Seerr's own
 // account, whose password bcrypt hashes and checks.
 type localUser struct {
 	Email, Password string
 }
 
+// fakesOf returns the fakes on s's network, starting them there first
+// if no one has.
+func fakesOf(r *redactor, e harness.Engine, image string, s *seerr) *fakes {
+	r.Helper()
+	if s.fakes == nil {
+		s.fakes = startFakes(r, e, image, s.Network)
+	}
+	return s.fakes
+}
+
+// jellyfinSignIn is the body of the setup wizard's Jellyfin sign-in, for
+// f's administrator, at the fake Jellyfin.
+func jellyfinSignIn(f *fakes) map[string]any {
+	return map[string]any{
+		"username": f.JellyfinUser, "password": f.JellyfinPassword, "hostname": "jellyfin", "port": jellyfinPort,
+		"useSsl": false, "urlBase": "", "email": "admin@example.test", "serverType": jellyfinServer,
+	}
+}
+
 // setUp sets s up as a user does on a fresh install, through Seerr's own
-// API, against a fake Jellyfin on s's network: the setup wizard's sign-in
-// with the Jellyfin administrator, which makes them Seerr's first user and
-// schedules Seerr's jobs; the wizard's last step, which marks Seerr
-// initialized; and a local user, whom the administrator adds with a
+// API, against the fake Jellyfin on s's network: the setup wizard's
+// sign-in with the Jellyfin administrator, which makes them Seerr's first
+// user and schedules Seerr's jobs; the wizard's last step, which marks
+// Seerr initialized; and a local user, whom the administrator adds with a
 // password. It returns that user, who has not signed in yet.
 func setUp(r *redactor, e harness.Engine, image string, s *seerr) localUser {
 	r.Helper()
-	admin, password := "admin", secret(r)
-	ip := fakeJellyfin(r, e, image, s, admin, password)
-	a := send(r, s.C, http.MethodPost, "/api/v1/auth/jellyfin", nil, map[string]any{
-		"username": admin, "password": password, "hostname": ip, "port": jellyfinPort,
-		"useSsl": false, "urlBase": "", "email": "admin@example.test", "serverType": jellyfinServer,
-	}, http.StatusOK, nil)
+	f := fakesOf(r, e, image, s)
+	a := send(r, s.C, http.MethodPost, "/api/v1/auth/jellyfin", nil, jellyfinSignIn(f), http.StatusOK, nil)
 	cookie := sessionCookie(r, &a)
 	send(r, s.C, http.MethodPost, "/api/v1/settings/initialize", map[string]string{"Cookie": cookie}, nil, http.StatusOK, nil)
 	u := localUser{Email: "local@example.test", Password: secret(r)}
@@ -166,8 +90,8 @@ func sessionCookie(r *redactor, a *answer) string {
 }
 
 // signIn signs u in to s with their password, as Seerr's sign-in page
-// does, and hides the session cookie it gets.
-func signIn(r *redactor, s *seerr, u localUser) {
+// does, and returns the session cookie it gets, which r hides.
+func signIn(r *redactor, s *seerr, u localUser) string {
 	r.Helper()
 	var me struct {
 		ID int `json:"id"`
@@ -176,5 +100,235 @@ func signIn(r *redactor, s *seerr, u localUser) {
 	if me.ID < 2 {
 		r.Fatalf("the sign-in answered user %d, not the local user", me.ID)
 	}
-	sessionCookie(r, &a)
+	return sessionCookie(r, &a)
+}
+
+// library is one of a media server's libraries, as Seerr's settings
+// list it.
+type library struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+// names are the libraries' names, in order.
+func names(libs []library) string {
+	out := make([]string, 0, len(libs))
+	for _, l := range libs {
+		out = append(out, l.Name)
+	}
+	return strings.Join(out, ", ")
+}
+
+// TestSetupJellyfin is the setup wizard with Jellyfin, through the calls
+// its pages make, against the fake Jellyfin: the administrator's sign-in,
+// which has Seerr sign in to Jellyfin (/Users/AuthenticateByName), make
+// itself an API key (/Auth/Keys) and read the server's name
+// (/System/Info/Public); the libraries' sync (/Library/MediaFolders) and a
+// library turned on; the server's settings saved (/System/Info); and the
+// wizard's last step, after which Seerr reports itself initialized. The
+// Jellyfin user then signs in again, as on Seerr's sign-in page, with
+// no server named, and a wrong password is refused.
+func TestSetupJellyfin(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	tb := redacting(t)
+	s := startSeerr(tb, e, image, harness.Contract(tmpfsSize), configVolume(tb, e))
+	f := fakesOf(tb, e, image, s)
+	checks := harness.NewChecks(tb)
+
+	var me struct {
+		ID               int    `json:"id"`
+		JellyfinUsername string `json:"jellyfinUsername"`
+		JellyfinUserID   string `json:"jellyfinUserId"`
+	}
+	a := send(tb, s.C, http.MethodPost, "/api/v1/auth/jellyfin", nil, jellyfinSignIn(f), http.StatusOK, &me)
+	harness.Equal(checks, "the Jellyfin administrator becomes user 1", 1, me.ID)
+	cookie := map[string]string{"Cookie": sessionCookie(tb, &a)}
+
+	var libs []library
+	send(tb, s.C, http.MethodPost, "/api/v1/settings/jellyfin/library/sync", cookie, nil, http.StatusOK, &libs)
+	harness.Equal(checks, "the libraries' sync lists Jellyfin's libraries", "Films, Series", names(libs))
+	var films library
+	send(tb, s.C, http.MethodPut, "/api/v1/settings/jellyfin/library/"+filmsLibraryID, cookie, map[string]bool{"enabled": true},
+		http.StatusOK, &films)
+	checks.True("the films library is turned on", films.Enabled, films.Name)
+
+	var saved struct {
+		Name     string `json:"name"`
+		ServerID string `json:"serverId"`
+	}
+	send(tb, s.C, http.MethodPost, "/api/v1/settings/jellyfin", cookie,
+		map[string]any{"ip": "jellyfin", "port": jellyfinPort, "useSsl": false, "urlBase": ""}, http.StatusOK, &saved)
+	harness.Equal(checks, "the saved settings name Jellyfin's server", jellyfinServerName, saved.Name)
+
+	send(tb, s.C, http.MethodPost, "/api/v1/settings/initialize", cookie, nil, http.StatusOK, nil)
+	var public struct {
+		Initialized     bool `json:"initialized"`
+		MediaServerType int  `json:"mediaServerType"`
+	}
+	send(tb, s.C, http.MethodGet, healthPath, nil, nil, http.StatusOK, &public)
+	checks.True("Seerr is initialized, on Jellyfin", public.Initialized && public.MediaServerType == jellyfinServer,
+		show(map[string]string{"initialized": boolString(public.Initialized)}))
+
+	signedIn := jellyfinSignIn(f)
+	for _, k := range []string{"hostname", "port", "useSsl", "urlBase", "email", "serverType"} {
+		delete(signedIn, k)
+	}
+	a = send(tb, s.C, http.MethodPost, "/api/v1/auth/jellyfin", nil, signedIn, http.StatusOK, nil)
+	send(tb, s.C, http.MethodGet, "/api/v1/auth/me", map[string]string{"Cookie": sessionCookie(tb, &a)}, nil, http.StatusOK, &me)
+	checks.True("the Jellyfin user signs in as user 1", me.ID == 1 && me.JellyfinUserID == jellyfinUserID &&
+		me.JellyfinUsername == f.JellyfinUser, me.JellyfinUserID)
+	wrong, err := inHTTP(tb.Context(), s.C, http.MethodPost, loopbackOrigin+"/api/v1/auth/jellyfin",
+		map[string]string{"Content-Type": "application/json"}, `{"username":"admin","password":"not-the-password"}`)
+	checks.True("a wrong password is refused", err == nil && wrong.Status >= 400, errString(err)+" "+harness.Clip(wrong.Body))
+
+	for _, call := range []string{
+		`"POST /Users/AuthenticateByName" 200`, `"POST /Auth/Keys" 204`, `"GET /Auth/Keys" 200`, `"GET /System/Info/Public" 200`,
+		`"GET /Library/MediaFolders" 200`, `"GET /System/Info" 200`,
+	} {
+		f.saw(tb, "jellyfin "+call)
+	}
+	harness.Equal(checks, "the fakes answered every call", "none", none(f.unanswered(tb)))
+}
+
+// boolString is b as JSON writes it.
+func boolString(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}
+
+// plexDevice is one of the servers Seerr lists from plex.tv, with each
+// way to reach it and whether Seerr did.
+type plexDevice struct {
+	ClientIdentifier string `json:"clientIdentifier"`
+	Connection       []struct {
+		URI    string `json:"uri"`
+		Status int    `json:"status"`
+	} `json:"connection"`
+}
+
+// TestPlexSignIn is Seerr's setup with Plex, as far as a fake plex.tv
+// carries it: from the Plex token on. A browser signs in to plex.tv
+// itself, through plex.tv's own pages, and hands Seerr the token it gets;
+// that part has no browser here, and only plex.tv's real pages could play
+// it. With the token, Seerr asks plex.tv for the account, which becomes
+// its first user, and a wrong token is refused; lists the account's
+// servers from plex.tv, and reaches the one it finds; saves the Plex
+// server's settings, which it tests by asking the server for its identity;
+// and syncs the server's libraries. After the wizard's last step, the
+// same account signs in again.
+func TestPlexSignIn(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	tb := redacting(t)
+	f := startFakes(tb, e, image, isolated(tb, e))
+	s := startTrusting(tb, e, image, f, nil)
+	checks := harness.NewChecks(tb)
+
+	a, err := inHTTP(tb.Context(), s.C, http.MethodPost, loopbackOrigin+"/api/v1/auth/plex",
+		map[string]string{"Content-Type": "application/json"}, `{"authToken":"not-the-token"}`)
+	checks.True("a wrong Plex token is refused", err == nil && a.Status == http.StatusInternalServerError,
+		errString(err)+" "+harness.Clip(a.Body))
+
+	var me struct {
+		ID    int    `json:"id"`
+		Email string `json:"email"`
+	}
+	a = send(tb, s.C, http.MethodPost, "/api/v1/auth/plex", nil, map[string]string{"authToken": f.PlexToken}, http.StatusOK, nil)
+	cookie := map[string]string{"Cookie": sessionCookie(tb, &a)}
+	// The sign-in's answer leaves the email out; the session's user has it
+	send(tb, s.C, http.MethodGet, "/api/v1/auth/me", cookie, nil, http.StatusOK, &me)
+	checks.True("the Plex account becomes user 1", me.ID == 1 && me.Email == plexEmail, me.Email)
+
+	var servers []plexDevice
+	send(tb, s.C, http.MethodGet, "/api/v1/settings/plex/devices/servers", cookie, nil, http.StatusOK, &servers)
+	reached := slices.ContainsFunc(servers, func(d plexDevice) bool {
+		return d.ClientIdentifier == plexMachineID && len(d.Connection) == 1 &&
+			d.Connection[0].URI == "http://plex:32400" && d.Connection[0].Status == http.StatusOK
+	})
+	checks.True("plex.tv lists the account's server, which Seerr reaches", reached, "")
+
+	var plex struct {
+		MachineID string `json:"machineId"`
+	}
+	send(tb, s.C, http.MethodPost, "/api/v1/settings/plex", cookie,
+		map[string]any{"ip": "plex", "port": plexPort, "useSsl": false}, http.StatusOK, &plex)
+	harness.Equal(checks, "the Plex settings test saves the server's identity", plexMachineID, plex.MachineID)
+	var libs []library
+	send(tb, s.C, http.MethodPost, "/api/v1/settings/plex/library/sync", cookie, nil, http.StatusOK, &libs)
+	harness.Equal(checks, "the libraries' sync lists the server's libraries", "Films", names(libs))
+	send(tb, s.C, http.MethodPost, "/api/v1/settings/initialize", cookie, nil, http.StatusOK, nil)
+
+	send(tb, s.C, http.MethodPost, "/api/v1/auth/plex", nil, map[string]string{"authToken": f.PlexToken}, http.StatusOK, &me)
+	harness.Equal(checks, "the Plex account signs in again as user 1", 1, me.ID)
+
+	for _, call := range []string{
+		`plex.tv "GET /users/account.json" 200`, `plex.tv "GET /users/account.json" 401`, `plex.tv "GET /api/resources" 200`,
+		`plex "GET /" 200`, `plex "GET /library/sections" 200`,
+	} {
+		f.saw(tb, call)
+	}
+	harness.Equal(checks, "the fakes answered every call", "none", none(f.unanswered(tb)))
+}
+
+// TestAvatarProxy is a Jellyfin user's picture through Seerr: the
+// user's sign-in has Seerr check the picture at the fake Jellyfin, and
+// /avatarproxy/<their Jellyfin id> then serves it, as Jellyfin gave it,
+// from the copy Seerr keeps under /config/cache/images/avatar.
+func TestAvatarProxy(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	tb := redacting(t)
+	s := startSeerr(tb, e, image, harness.Contract(tmpfsSize), configVolume(tb, e))
+	setUp(tb, e, image, s)
+	f := s.fakes
+	signedIn := map[string]any{"username": f.JellyfinUser, "password": f.JellyfinPassword}
+	send(tb, s.C, http.MethodPost, "/api/v1/auth/jellyfin", nil, signedIn, http.StatusOK, nil)
+	checks := harness.NewChecks(tb)
+
+	pic, err := s.get(tb.Context(), "/avatarproxy/"+jellyfinUserID)
+	checks.True("/avatarproxy serves the user's picture, a PNG", err == nil && pic.Status == http.StatusOK &&
+		pic.Type == "image/png" && hasMagic(pic.Body, pngMagic), pic.Type+" "+errString(err))
+	f.saw(tb, `jellyfin "GET /UserImage" 200`)
+	cached := cachedFiles(tb, s, "avatar")
+	checks.True("Seerr keeps the picture under /config/cache/images/avatar",
+		slices.ContainsFunc(cached, func(p string) bool { return strings.HasSuffix(p, ".png") }), none(cached))
+}
+
+// The first bytes of a JPEG file and of a PNG one.
+var (
+	jpegMagic = []byte{0xff, 0xd8, 0xff}
+	pngMagic  = []byte("\x89PNG\r\n\x1a\n")
+)
+
+// hasMagic reports whether body, an image's answer in base64 as inHTTP
+// gives it, begins with magic.
+func hasMagic(body string, magic []byte) bool {
+	b, err := base64.StdEncoding.DecodeString(body)
+	return err == nil && bytes.HasPrefix(b, magic)
+}
+
+// cachedFilesCode is Node that prints, one a line, every file under the
+// directory process.argv[1] names, and nothing when it is not there.
+const cachedFilesCode = `const fs = require('node:fs');
+const dir = process.argv[1];
+if (fs.existsSync(dir)) {
+  for (const e of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (e.isFile()) console.log(require('node:path').join(e.parentPath, e.name));
+  }
+}
+`
+
+// cachedFiles are the files Seerr's image proxy kind keeps under
+// /config/cache/images/<kind>.
+func cachedFiles(tb testing.TB, s *seerr, kind string) []string {
+	tb.Helper()
+	out, err := inNode(tb.Context(), s.C, "", cachedFilesCode, configDir+"/cache/images/"+kind)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return lines(out)
 }

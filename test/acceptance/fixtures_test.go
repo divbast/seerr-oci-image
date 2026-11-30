@@ -89,11 +89,19 @@ func isolated(tb testing.TB, e harness.Engine) string {
 // empty one on each mount.
 func prepare(tb testing.TB, e harness.Engine, image string, vol harness.Mount, code string, args ...string) {
 	tb.Helper()
+	prepareWith(tb, e, image, []harness.Mount{vol}, code, args...)
+}
+
+// prepareWith is prepare with mounts, the first of them /config's, and
+// the rest beside it, such as a fixture's folder to copy in.
+func prepareWith(tb testing.TB, e harness.Engine, image string, mounts []harness.Mount, code string, args ...string) {
+	tb.Helper()
+	vol := mounts[0]
 	res, err := e.Run(tb.Context(), tb, &harness.RunSpec{
 		Image:      image,
 		Network:    "none",
 		Confine:    asRoot,
-		Mounts:     []harness.Mount{vol},
+		Mounts:     mounts,
 		Entrypoint: []string{nodeBin},
 		Args:       slices.Concat([]string{"-e", "const fs = require('node:fs');\nfs.writeFileSync('/config/.prepared', '');\n" + code}, args),
 	})
@@ -116,12 +124,14 @@ func seerrSpec(e harness.Engine, image, network string, confine harness.Confinem
 	}
 }
 
-// seerr is a Seerr container a test started, healthy, and its API key,
-// which the test's redactor hides.
+// seerr is a Seerr container a test started, healthy, its API key,
+// which the test's redactor hides, and the fakes on its network, once a
+// test has started them there.
 type seerr struct {
 	C       *harness.Container
 	Network string
 	key     string
+	fakes   *fakes
 }
 
 // startSeerr starts Seerr from image under confine, on a network of its
@@ -129,8 +139,16 @@ type seerr struct {
 // passes, and reads the API key Seerr made, which r hides from then on.
 func startSeerr(r *redactor, e harness.Engine, image string, confine harness.Confinement, mounts ...harness.Mount) *seerr {
 	r.Helper()
-	network := isolated(r, e)
+	return startSeerrOn(r, e, image, isolated(r, e), nil, confine, mounts...)
+}
+
+// startSeerrOn is startSeerr on network, with env.
+func startSeerrOn(r *redactor, e harness.Engine, image, network string, env map[string]string, confine harness.Confinement,
+	mounts ...harness.Mount,
+) *seerr {
+	r.Helper()
 	spec := seerrSpec(e, image, network, confine, mounts...)
+	spec.Env = env
 	c, err := e.Start(r.Context(), r, &spec)
 	if err != nil {
 		r.Fatal(err)
@@ -470,4 +488,14 @@ func errString(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// jsonOf is v as JSON.
+func jsonOf(tb testing.TB, v any) string {
+	tb.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return string(b)
 }

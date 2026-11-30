@@ -49,6 +49,12 @@
       "allowedVersions": "<23"
     },
     {
+      "description": "TestPostgres's PostgreSQL (test/acceptance/testdata/images.Dockerfile) stays at 18, the major Seerr's own compose.postgres.yaml runs at the release the Containerfile pins. Lift this when a stable Seerr moves that file to a new major.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["docker.io/library/postgres"],
+      "allowedVersions": "<19"
+    },
+    {
       "description": "The packages the toolchain stage installs and the runtimelibs stage downloads move together, in one pull request, and merge once every check passes: libsqlite3-dev and libsqlite3-0 must, as the runtimelibs stage fails unless they are the same release.",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["deb"],
