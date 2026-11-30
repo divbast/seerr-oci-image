@@ -48,7 +48,13 @@ summary=()
 for dir in static server; do
 	tree="${app}/.next/${dir}"
 	[[ -d "${tree}" ]] || fail "${tree} is not a directory"
-	found=$(grep -rhoE -e "${literal}" -e "${property}" "${tree}" | sed -E 's/^[^"]*"([^"]*)".*$/\1/' || true)
+	# grep exits 1 when nothing matches, which the check below reports, and
+	# 2 when it cannot read a file, which fails here: a chunk it could not
+	# read is one it did not check.
+	status=0
+	matches=$(grep -rhoE -e "${literal}" -e "${property}" "${tree}") || status=$?
+	((status <= 1)) || fail "grep could not read every file in ${tree} (exit ${status})"
+	found=$(sed -E 's/^[^"]*"([^"]*)".*$/\1/' <<<"${matches}")
 	[[ -n "${found}" ]] || fail "no commit tag in ${tree}: StatusChecker no longer reads \"<tag>\"!==x.commitTag&&location.reload(), so read the bundle and change this check"
 	count=0
 	while IFS= read -r tag; do

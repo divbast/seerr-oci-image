@@ -66,7 +66,9 @@ var upstream = sources{
 var (
 	commitARG = regexp.MustCompile(`(?m)^ARG SEERR_COMMIT=([0-9a-f]{40})$`)
 	pnpmARGs  = regexp.MustCompile(`(?m)^ARG PNPM_VERSION=(.*)\nARG PNPM_SHA512=(.*)$`)
-	pnpmPM    = regexp.MustCompile(`^pnpm@(\d+\.\d+\.\d+)(?:\+sha512\.([0-9a-f]{128}))?$`)
+	// The forms test/upstream reads, and no other: a release, and
+	// corepack's sha512 of it.
+	pnpmPM = regexp.MustCompile(`^pnpm@(\d+\.\d+\.\d+)(?:\+sha512\.([0-9a-f]{128}))?$`)
 )
 
 // errStatus is a reply other than 200.
@@ -155,7 +157,7 @@ func pin(ctx context.Context, client *http.Client, src sources, containerfile []
 	}
 	pm := pnpmPM.FindStringSubmatch(pkg.PackageManager)
 	if pm == nil {
-		return nil, fmt.Errorf("package.json at %s has packageManager %q, not pnpm@X.Y.Z", commit, pkg.PackageManager)
+		return nil, fmt.Errorf("package.json at %s has packageManager %q, not of the form pnpm@X.Y.Z or pnpm@X.Y.Z+sha512.<hex>", commit, pkg.PackageManager)
 	}
 	version, corepack := pm[1], pm[2]
 

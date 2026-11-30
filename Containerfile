@@ -76,10 +76,17 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         exit 1; \
     fi
 # Every stage that runs pnpm or Next: no telemetry sent, no Cypress binary
-# fetched, and no WebAssembly SWC fetched in place of the native one.
+# fetched, and no WebAssembly SWC fetched in place of the native one. And
+# pnpm never fetches another pnpm: by default it downloads and runs the
+# release packageManager names when that is not itself, checked against
+# nothing this file pins. With that off, pnpm would run on as itself and
+# say nothing, so the strict version check makes a packageManager that is
+# not PNPM_VERSION fail instead.
 ENV NEXT_TELEMETRY_DISABLED=1 \
     CYPRESS_INSTALL_BINARY=0 \
-    NEXT_DISABLE_SWC_WASM=1
+    NEXT_DISABLE_SWC_WASM=1 \
+    npm_config_manage_package_manager_versions=false \
+    npm_config_package_manager_strict_version=true
 
 # Seerr's tree, at the path it has in the runtime: the commit fetched by
 # its hash, which git checks, and the tag asked for separately, peeled, so
@@ -124,7 +131,9 @@ RUN retry() { \
 # and postinstall set up git hooks and turn telemetry off, none of which
 # the build needs; the packages' own fetch prebuilt binaries with no hash
 # check, sqlite3's from GitHub. The native modules are built from source
-# instead. sqlite3's package carries no binary, so one there means an
+# instead. --ignore-pnpmfile keeps pnpm from loading a .pnpmfile.cjs, whose
+# hooks would run with the network on; Seerr has none, and test/upstream
+# fails if one, or a pnpm-workspace.yaml, appears. sqlite3's package carries no binary, so one there means an
 # install script ran.
 FROM toolchain AS deps
 COPY --from=fetch /app /app
@@ -134,8 +143,8 @@ RUN retry() { \
         for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
         "$@"; \
     }; \
-    retry node /opt/pnpm/bin/pnpm.cjs fetch --frozen-lockfile --ignore-scripts --store-dir /pnpm/store
-RUN --network=none node /opt/pnpm/bin/pnpm.cjs install --offline --frozen-lockfile --ignore-scripts --store-dir /pnpm/store \
+    retry node /opt/pnpm/bin/pnpm.cjs fetch --frozen-lockfile --ignore-scripts --ignore-pnpmfile --store-dir /pnpm/store
+RUN --network=none node /opt/pnpm/bin/pnpm.cjs install --offline --frozen-lockfile --ignore-scripts --ignore-pnpmfile --store-dir /pnpm/store \
     && sqlite3=$(find node_modules/.pnpm -mindepth 3 -maxdepth 3 -path '*/node_modules/sqlite3' -type d) \
     && test -n "${sqlite3}" \
     && built=$(find "${sqlite3}" -name '*.node') \

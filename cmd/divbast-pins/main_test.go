@@ -137,7 +137,8 @@ func TestRefuses(t *testing.T) {
 			fixture(t), integrity,
 			strings.Replace(good, "\nARG PNPM_SHA512", "\n# between\nARG PNPM_SHA512", 1), "0 pairs",
 		},
-		"not pnpm":       {`{"packageManager":"yarn@4.0.0"}`, integrity, good, "not pnpm@X.Y.Z"},
+		"not pnpm":       {`{"packageManager":"yarn@4.0.0"}`, integrity, good, "not of the form pnpm@X.Y.Z"},
+		"sha256 hash":    {`{"packageManager":"pnpm@10.24.0+sha256.` + strings.Repeat("a", 64) + `"}`, integrity, good, "not of the form pnpm@X.Y.Z"},
 		"no release":     {`{"packageManager":"pnpm@10.99.0"}`, integrity, good, "404"},
 		"sha1 integrity": {fixture(t), "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=", good, "not one sha512"},
 		"corepack hash differs": {

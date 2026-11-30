@@ -45,10 +45,15 @@ var (
 	nodeFROM   = regexp.MustCompile(`(?m)^FROM dhi\.io/node:(\d+\.\d+\.\d+)-debian13-dev@sha256:[0-9a-f]{64} AS toolchain$`)
 	semverRe   = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)$`)
 	comparator = regexp.MustCompile(`^(\^|>=)?v?(\d+)\.(\d+)\.(\d+)$`)
-	pnpmPM     = regexp.MustCompile(`^pnpm@(\d+\.\d+\.\d+)(\+sha\d+\.[0-9a-f]+)?$`)
-	// A pnpm-workspace.yaml key that changes which packages pnpm builds.
-	buildKeys = regexp.MustCompile(`(?m)^(onlyBuiltDependencies|onlyBuiltDependenciesFile|neverBuiltDependencies|ignoredBuiltDependencies|allowBuilds|dangerouslyAllowAllBuilds):`)
+	// The forms cmd/divbast-pins reads, and no other: a release, and
+	// corepack's sha512 of it.
+	pnpmPM = regexp.MustCompile(`^pnpm@(\d+\.\d+\.\d+)(?:\+sha512\.([0-9a-f]{128}))?$`)
+	// A top-level key of a YAML file.
+	yamlKey = regexp.MustCompile(`(?m)^([A-Za-z][A-Za-z0-9_-]*):`)
 )
+
+// pnpmfiles are the hook files pnpm loads from a project's root.
+var pnpmfiles = []string{".pnpmfile.cjs", ".pnpmfile.mjs"}
 
 // errNotFound is a 404 from GitHub: the file is not at that commit.
 var errNotFound = errors.New("not found")
@@ -256,7 +261,7 @@ func TestPnpmPinMatchesPackageManager(t *testing.T) {
 
 	pinned := capture(t, pnpmARG, "the Containerfile", read(t), "ARG PNPM_VERSION")
 	pm := readPackageJSON(t).PackageManager
-	want := capture(t, pnpmPM, "package.json", pm, "packageManager naming a pnpm release")
+	want := capture(t, pnpmPM, "package.json", pm, "packageManager of the form pnpm@X.Y.Z or pnpm@X.Y.Z+sha512.<hex>")
 
 	if pinned != want {
 		t.Errorf("the Containerfile pins pnpm %s; package.json's packageManager is %q: run go run ./cmd/divbast-pins", pinned, pm)
@@ -264,22 +269,50 @@ func TestPnpmPinMatchesPackageManager(t *testing.T) {
 }
 
 // TestNoNewLifecycleNeeds checks the packages whose install scripts pnpm
-// would run are still the five the build knows. The build installs with
+// would run are still the five the build knows, and that Seerr has no
+// file that makes pnpm run code of its own. The build installs with
 // --ignore-scripts and builds what it needs itself, so a package upstream
 // newly lets build would be installed with nothing built: pnpm 10 runs a
 // dependency's install script only for the packages its
 // onlyBuiltDependencies lists, so that list is what upstream needs built.
-// The settings can also sit in pnpm-workspace.yaml, which v3.5.2 does not
-// have; one there fails too, so that this test is read again.
+// A .pnpmfile.cjs holds hooks pnpm runs, which the build turns off with
+// --ignore-pnpmfile; and a pnpm-workspace.yaml can hold the build lists
+// too, and configDependencies, packages pnpm installs before anything
+// else and can take hooks from. v3.5.2 has neither, so either one arriving fails, naming
+// what it holds, so that the build and this test are read again.
 func TestNoNewLifecycleNeeds(t *testing.T) {
 	t.Parallel()
 
-	p := readPackageJSON(t)
-	if p.Pnpm == nil || p.Pnpm.OnlyBuiltDependencies == nil {
-		t.Fatal("package.json has no pnpm.onlyBuiltDependencies: find where upstream now says which packages pnpm builds")
+	if p := readPackageJSON(t); p.Pnpm == nil || p.Pnpm.OnlyBuiltDependencies == nil {
+		t.Error("package.json has no pnpm.onlyBuiltDependencies: find where upstream now says which packages pnpm builds")
+	} else {
+		checkBuilt(t, slices.Sorted(slices.Values(*p.Pnpm.OnlyBuiltDependencies)))
 	}
 
-	got := slices.Sorted(slices.Values(*p.Pnpm.OnlyBuiltDependencies))
+	for _, name := range pnpmfiles {
+		if _, err := upstreamFile(t, name); !errors.Is(err, errNotFound) {
+			t.Errorf("Seerr now has %s, whose hooks pnpm runs unless told not to: read it, check the build's --ignore-pnpmfile leaves nothing it needs undone, then let it through here", name)
+		}
+	}
+
+	ws, err := upstreamFile(t, "pnpm-workspace.yaml")
+	if errors.Is(err, errNotFound) {
+		return
+	}
+
+	var keys []string
+	for _, m := range yamlKey.FindAllStringSubmatch(ws, -1) {
+		keys = append(keys, m[1])
+	}
+
+	t.Errorf("Seerr now has pnpm-workspace.yaml, with the keys %s: read each, above all configDependencies, packages pnpm installs before anything else and can take hooks from, and any build list, then let it through here", strings.Join(keys, ", "))
+}
+
+// checkBuilt fails on each name in got, upstream's onlyBuiltDependencies,
+// that builtByUpstream lacks, and on each of builtByUpstream it lacks.
+func checkBuilt(t *testing.T, got []string) {
+	t.Helper()
+
 	for _, name := range got {
 		if !slices.Contains(builtByUpstream, name) {
 			t.Errorf("package.json's pnpm.onlyBuiltDependencies adds %s, whose install script the build does not run: build it in the Containerfile as the native modules are, or say why it needs nothing, then add it here", name)
@@ -290,14 +323,5 @@ func TestNoNewLifecycleNeeds(t *testing.T) {
 		if !slices.Contains(got, name) {
 			t.Errorf("package.json's pnpm.onlyBuiltDependencies no longer names %s: check whether the build still needs to build it, then remove it here", name)
 		}
-	}
-
-	ws, err := upstreamFile(t, "pnpm-workspace.yaml")
-	if errors.Is(err, errNotFound) {
-		return
-	}
-
-	if keys := buildKeys.FindAllString(ws, -1); keys != nil {
-		t.Errorf("pnpm-workspace.yaml sets %s, which change the packages pnpm builds: read them into this test", strings.Join(keys, " "))
 	}
 }
