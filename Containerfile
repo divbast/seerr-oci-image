@@ -175,7 +175,8 @@ RUN --network=none COMMIT_TAG="${SEERR_COMMIT}" node /opt/pnpm/bin/pnpm.cjs buil
     && printf '{"commitTag": "%s"}\n' "${SEERR_COMMIT}" >committag.json \
     && check-committag /app
 
-# The image's own command: PID 1 around Seerr's Node. Static, on the standard library alone, from Docker
+# The image's own command: PID 1 around Seerr's Node, and the
+# HEALTHCHECK's probe. Static, on the standard library alone, from Docker
 # Hardened Images' Go, by digest. It carries Seerr's version. Only the
 # binary leaves this stage.
 FROM dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS probe
@@ -186,6 +187,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd/divbast-seerr/ cmd/divbast-seerr/
 COPY internal/supervise/ internal/supervise/
+COPY internal/probe/ internal/probe/
 RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
     go build -trimpath -ldflags="-s -w -X main.version=${SEERR_VERSION}" -o /out/divbast-seerr ./cmd/divbast-seerr
 

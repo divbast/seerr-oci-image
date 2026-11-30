@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 // Command divbast-seerr is the image's PID 1, which runs Seerr's server
-// on the image's Node, and its version.
+// on the image's Node, and its health check and version.
 //
 // Usage:
 //
 //	divbast-seerr serve    run Seerr, and stop it when told
+//	divbast-seerr health   check Seerr answers, on every address
 //	divbast-seerr version  print the version
 //
 // serve refuses a PORT other than 8080, which the image serves on; checks
@@ -24,12 +25,17 @@
 // Node, which exits on it at once; such a stop exits 0. When Node ends on
 // its own, serve exits with its code. It writes none of Seerr's settings.
 //
+// health prints nothing when Seerr answers GET /api/v1/settings/public
+// with 200 and a JSON object whose initialized is true or false, and
+// listens on 8080 on every address, and one "settings: <reason>" or
+// "listen: <reason>" line when it does not.
+//
 // Exit codes:
 //
-//	0    the version printed, or a stop serve was sent that
+//	0    healthy, the version printed, or a stop serve was sent that
 //	     Node ended on
 //	1    PORT is not 8080, /config could not be prepared, Node could not
-//	     be started
+//	     be started, or health did not hold
 //	2    the command line is wrong
 //	137  Node did not stop within the bound, and was killed
 //	*    any other: the code Node exited with on its own
@@ -46,7 +52,9 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/divbast/seerr-oci-image/internal/probe"
 	"github.com/divbast/seerr-oci-image/internal/supervise"
 )
 
@@ -101,6 +109,9 @@ const (
 	mayEnter = 0o1
 )
 
+// within bounds health's one exchange, inside the HEALTHCHECK's timeout.
+const within = 5 * time.Second
+
 func main() {
 	if len(os.Args) != 2 {
 		usage()
@@ -108,6 +119,8 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		os.Exit(serve(context.Background(), configDir, os.Environ(), runIn, os.Stderr))
+	case "health":
+		os.Exit(health(context.Background(), os.Stderr))
 	case "version":
 		fmt.Println("divbast-seerr", version)
 	default:
@@ -116,7 +129,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: divbast-seerr serve | version")
+	fmt.Fprintln(os.Stderr, "usage: divbast-seerr serve | health | version")
 	os.Exit(2)
 }
 
@@ -268,6 +281,13 @@ func reason(err error) error {
 func giveAll(dir string) string {
 	return fmt.Sprintf("Seerr writes everything in %s, so give it, and everything in it, to uid 65532: "+
 		"chown -R %s <dir> as root, where <dir> is the folder mounted at %s", dir, owner, dir)
+}
+
+// health checks Seerr, as package probe does.
+func health(ctx context.Context, stderr io.Writer) int {
+	return probe.Probe(ctx, probe.Options{
+		Origin: "http://127.0.0.1:" + port, Within: within, Port: 8080, Proc: "/proc",
+	}, stderr)
 }
 
 // complain writes one line to stderr, after the command's name.
