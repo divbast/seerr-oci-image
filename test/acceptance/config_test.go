@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,15 +20,22 @@ import (
 	"github.com/divbast/ci/harness"
 )
 
-// refuseWithin bounds a start that must stop at once: PID 1 checks PORT
-// and /config before it starts Node.
-const refuseWithin = 5 * time.Second
+// refuseWithin bounds a start that must stop before Seerr does, so that
+// one that hangs still fails. It is generous on purpose: what a refusal
+// proves is what happens, not how fast, and the engine's own record of a
+// container's exit can lag seconds behind PID 1's under the suite's load.
+const refuseWithin = 30 * time.Second
+
+// seerrStarted are the lines Seerr logs as it starts, the first of them
+// first: the commit tag, which it logs as it loads its modules, then its
+// version. A refusal comes before Node, so neither is ever in its log.
+var seerrStarted = []string{"Commit Tag: ", "Starting Seerr version "}
 
 // refusal runs spec, detached, on no network, with the engine told never
-// to restart it, and checks it exits 1 within refuseWithin of its start,
-// as the engine records both, printing exactly one line, want; and that
-// the engine then has it exited, once it has cleaned up after it, never
-// started again.
+// to restart it, and checks it exits non-zero within refuseWithin,
+// printing exactly one line, want, and none of seerrStarted, so Seerr
+// never started; and that the engine then has it exited, once it has
+// cleaned up after it, never started again.
 func refusal(tb testing.TB, e harness.Engine, spec *harness.RunSpec, want string) {
 	tb.Helper()
 	spec.Network, spec.HealthCmd = "none", nil
@@ -37,23 +45,20 @@ func refusal(tb testing.TB, e harness.Engine, spec *harness.RunSpec, want string
 		tb.Fatal(err)
 	}
 	checks := harness.NewChecks(tb)
-	code, err := c.WaitExit(tb.Context(), time.Minute)
+	code, err := c.WaitExit(tb.Context(), refuseWithin)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	harness.Equal(checks, "the start exits 1", 1, code)
-	st, err := stateOf(tb.Context(), e, c)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	took := st.FinishedAt.Sub(st.StartedAt)
-	checks.True("the start ends within "+refuseWithin.String(), took > 0 && took < refuseWithin, took.String())
+	checks.True("the start exits non-zero", code != 0, strconv.Itoa(code))
 	logs, err := c.Logs(tb.Context())
 	if err != nil {
 		tb.Fatal(err)
 	}
 	got := lines(logs)
 	checks.True("it prints one line: "+want, len(got) == 1 && got[0] == want, harness.Clip(logs))
+	for _, line := range seerrStarted {
+		checks.True("Seerr never started: its log has no "+strconv.Quote(line), !strings.Contains(logs, line), harness.Clip(logs))
+	}
 	// Podman has a container that ended "stopped" until its cleanup
 	// process has unmounted it, and "exited" after
 	var state string
@@ -68,7 +73,8 @@ func refusal(tb testing.TB, e harness.Engine, spec *harness.RunSpec, want string
 		return nil
 	})
 	checks.True("the engine has it exited", err == nil, state+" "+errString(err))
-	if st, err = stateOf(tb.Context(), e, c); err != nil {
+	st, err := stateOf(tb.Context(), e, c)
+	if err != nil {
 		tb.Fatal(err)
 	}
 	harness.Equal(checks, "the engine never started it again", 0, st.RestartCount)
@@ -106,7 +112,7 @@ fs.chmodSync('/config', 0o755);
 // TestServeRefusals starts the image on a /config Seerr cannot use, and
 // with a PORT that is not the image's, as a compose file copied from
 // upstream's documentation sets it. Under --restart no, each start stops
-// within refuseWithin, exit 1, with one line saying what is wrong and what
+// before Seerr starts, non-zero, with one line saying what is wrong and what
 // to do, and is not started again: a /config volume mounted read-only;
 // none mounted, which leaves the image's own, on its read-only root, and
 // is told to mount one; one

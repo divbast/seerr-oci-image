@@ -107,8 +107,11 @@ on arm64, under Docker and rootless Podman:
 - Stops, 20 a run: PID 1 exited at most 0.4 s after the stop under
   Docker, 0.9 s under rootless Podman; about 30 ms alone. `StopBound`,
   5 s, leaves five times that, and 5 s under the engines' 10 s default
-- A `/config` that is uid 1000's, as upstream's image leaves it: exit 1
-  within 5 s, one line, and no restart
+- A `/config` that is uid 1000's, as upstream's image leaves it: exit 1,
+  one line, Seerr never started, and no restart. PID 1 refuses within
+  milliseconds, as Podman records it; Docker's record of the exit lagged
+  by up to 5.5 s under the suite's load, so the suite checks a refusal by
+  what happens, with only a 30 s bound against a hang
 
 ## The rules the build keeps
 
