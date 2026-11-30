@@ -36,11 +36,12 @@ func (t *titled) titles() []string {
 }
 
 // startOnFakes starts the fakes on a new network with no route out, then
-// Seerr there, trusting them, and sets it up with the fake Jellyfin.
+// Seerr there, trusting them, as every test that checks Seerr's log for
+// errors must, and sets it up with the fake Jellyfin.
 func startOnFakes(r *redactor, e harness.Engine, image string) (*seerr, localUser) {
 	r.Helper()
 	f := startFakes(r, e, image, isolated(r, e))
-	s := startTrusting(r, e, image, f, nil)
+	s := startTrusting(r, e, image, f)
 	return s, setUp(r, e, image, s)
 }
 
@@ -96,6 +97,7 @@ func TestDiscoverAndPages(t *testing.T) {
 		f.saw(tb, call)
 	}
 	harness.Equal(checks, "the fakes answered every call", "none", none(f.unanswered(tb)))
+	noErrors(tb, s)
 }
 
 // posterPath is a TMDB picture, in a size Seerr's pages ask for, which
@@ -126,6 +128,7 @@ func TestImageProxy(t *testing.T) {
 	checks.True("Seerr keeps the picture under /config/cache/images/tmdb",
 		slices.ContainsFunc(cached, func(p string) bool { return strings.HasSuffix(p, ".jpeg") || strings.HasSuffix(p, ".jpg") }),
 		none(cached))
+	noErrors(tb, s)
 }
 
 // animeList is where Seerr keeps the anime list it downloads.
@@ -164,4 +167,5 @@ if (fs.existsSync(process.argv[1])) process.stdout.write(fs.readFileSync(process
 	harness.NewChecks(tb).True("the scan downloads the anime list into "+animeList, err == nil, errString(err)+" "+harness.Clip(got))
 	s.fakes.saw(tb, `raw.githubusercontent "GET /Anime-Lists/anime-lists/master/anime-list.xml" 200`)
 	logHasLine(tb, s.C, "Loaded 2 AniDB items from mapping file")
+	noErrors(tb, s)
 }

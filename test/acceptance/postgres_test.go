@@ -6,6 +6,7 @@ package acceptance
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"strconv"
@@ -107,11 +108,12 @@ const postgresMigrations = `process.stdout.write(String(require('node:fs').readd
 // DB_TYPE=postgres and the DB_* variables Seerr's server/datasource.ts
 // reads: Seerr starts healthy, every one of its PostgreSQL migrations is
 // applied, it makes no SQLite database, and it sets up and signs a user
-// in. Then the same over TLS, DB_USE_SSL=true, against a PostgreSQL that
+// in, and logs no error. Then the same over TLS, DB_USE_SSL=true, against a PostgreSQL that
 // serves the fakes' certificate, which Seerr trusts through
 // DB_SSL_CA_FILE alone, with no NODE_EXTRA_CA_CERTS: PostgreSQL reports
 // every connection of Seerr's encrypted. (The test's own psql, on the
-// server's socket, is left out.)
+// server's socket, is left out.) Given a CA file that did not sign the
+// server's certificate, Seerr refuses the server and does not start.
 func TestPostgres(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -127,6 +129,8 @@ func TestPostgres(t *testing.T) {
 			}
 			if tls {
 				env["DB_USE_SSL"], env["DB_SSL_CA_FILE"] = "true", caFile
+			} else {
+				env["NODE_EXTRA_CA_CERTS"] = caFile
 			}
 			s := startSeerrOn(tb, e, image, f.Network, env, harness.Contract(tmpfsSize), configVolume(tb, e), f.certsMount())
 			s.fakes = f
@@ -148,7 +152,45 @@ func TestPostgres(t *testing.T) {
 					"JOIN pg_stat_activity a USING (pid) WHERE a.usename = '"+pgUser+"' AND a.client_addr IS NOT NULL")
 				n, _, _ := strings.Cut(encrypted, "/")
 				checks.True("every connection of Seerr's is encrypted", n != "0" && encrypted == n+"/"+n, encrypted)
+				wrongCA(tb, e, image, f, env)
+				// This Seerr trusts the fakes only for its database, so its
+				// scheduled scans' HTTPS calls to them fail, and log errors
+				return
 			}
+			noErrors(tb, s)
 		})
 	}
 }
+
+// publicCAs is the image's own bundle of public certificate authorities,
+// none of which signed the fakes' certificate.
+const publicCAs = "/etc/ssl/certs/ca-certificates.crt"
+
+// wrongCAWithin bounds a start that must fail on its database.
+const wrongCAWithin = time.Minute
+
+// wrongCA starts Seerr on f's network with env, its PostgreSQL over TLS,
+// but with DB_SSL_CA_FILE naming publicCAs, and the engine told never to
+// restart it: Seerr exits, not 0, within wrongCAWithin, having logged that
+// it could not verify the server's certificate.
+func wrongCA(r *redactor, e harness.Engine, image string, f *fakes, env map[string]string) {
+	r.Helper()
+	wrong := maps.Clone(env)
+	wrong["DB_SSL_CA_FILE"] = publicCAs
+	spec := seerrSpec(e, image, f.Network, harness.Contract(tmpfsSize), configVolume(r, e), f.certsMount())
+	spec.Env = wrong
+	spec.Extra = append(spec.Extra, "--restart", "no")
+	c, err := e.Start(r.Context(), r, &spec)
+	if err != nil {
+		r.Fatal(err)
+	}
+	code, err := c.WaitExit(r.Context(), wrongCAWithin)
+	checks := harness.NewChecks(r)
+	checks.True("with a CA file that did not sign PostgreSQL's certificate, Seerr does not start", err == nil && code != 0,
+		fmt.Sprintf("exit %d %v", code, err))
+	logHasLine(r, c, untrustedDB)
+}
+
+// untrustedDB is what Seerr logs when PostgreSQL's certificate does not
+// verify against the CA file it was given.
+const untrustedDB = "Error: unable to verify the first certificate"

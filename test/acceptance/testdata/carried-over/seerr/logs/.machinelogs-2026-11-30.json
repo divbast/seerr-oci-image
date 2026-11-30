@@ -1,0 +1,31 @@
+{"level":"info","message":"Commit Tag: 18a90b4ed962cc56abc9087e305da5c18a3c7275","timestamp":"2026-11-30T10:35:02.563Z"}
+{"level":"info","message":"Starting Seerr version 3.5.2","timestamp":"2026-11-30T10:35:02.954Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0001_migrate_hostname.js'...","timestamp":"2026-11-30T10:35:03.566Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0002_migrate_apitokens.js'...","timestamp":"2026-11-30T10:35:03.567Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0003_emby_media_server_type.js'...","timestamp":"2026-11-30T10:35:03.567Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0004_migrate_region_setting.js'...","timestamp":"2026-11-30T10:35:03.568Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0005_migrate_network_settings.js'...","timestamp":"2026-11-30T10:35:03.568Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0006_remove_lunasea.js'...","timestamp":"2026-11-30T10:35:03.568Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0007_migrate_arr_tags.js'...","timestamp":"2026-11-30T10:35:03.568Z"}
+{"label":"Settings Migrator","level":"debug","message":"Migration '0007_migrate_arr_tags.js' has been applied.","timestamp":"2026-11-30T10:35:03.570Z"}
+{"label":"Settings Migrator","level":"debug","message":"Checking migration '0008_migrate_blacklist_to_blocklist.js'...","timestamp":"2026-11-30T10:35:03.570Z"}
+{"label":"Settings Migrator","level":"debug","message":"Migration '0008_migrate_blacklist_to_blocklist.js' has been applied.","timestamp":"2026-11-30T10:35:03.570Z"}
+{"label":"Notifications","level":"info","message":"Registered notification agents","timestamp":"2026-11-30T10:35:03.573Z"}
+{"label":"Server","level":"info","message":"Skipping starting the scheduled jobs as we have no Plex/Jellyfin/Emby servers setup yet","timestamp":"2026-11-30T10:35:03.574Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":0,"type":1},"timestamp":"2026-11-30T10:35:03.575Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":1,"type":2},"timestamp":"2026-11-30T10:35:03.580Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":2,"type":3},"timestamp":"2026-11-30T10:35:03.583Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":3,"type":4},"timestamp":"2026-11-30T10:35:03.586Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":4,"type":5},"timestamp":"2026-11-30T10:35:03.588Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":5,"type":6},"timestamp":"2026-11-30T10:35:03.591Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":6,"type":7},"timestamp":"2026-11-30T10:35:03.593Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":7,"type":8},"timestamp":"2026-11-30T10:35:03.595Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":8,"type":9},"timestamp":"2026-11-30T10:35:03.598Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":9,"type":10},"timestamp":"2026-11-30T10:35:03.600Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":10,"type":11},"timestamp":"2026-11-30T10:35:03.602Z"}
+{"label":"Discover Slider","level":"info","message":"Creating built-in discovery slider","slider":{"enabled":true,"isBuiltIn":true,"order":11,"type":12},"timestamp":"2026-11-30T10:35:03.604Z"}
+{"label":"Server","level":"info","message":"Server ready on port 5055","timestamp":"2026-11-30T10:35:03.630Z"}
+{"ip":"::ffff:127.0.0.1","jellyfinUsername":"admin","label":"API","level":"info","message":"Sign-in attempt from Jellyfin user with access to the media server; creating initial admin user for Seerr","timestamp":"2026-11-30T10:35:04.565Z"}
+{"label":"Jobs","level":"info","message":"Scheduled jobs loaded","timestamp":"2026-11-30T10:35:04.585Z"}
+{"label":"Image Cache","level":"debug","message":"Cache directory 'hOsT2-Si-1dJBu+hNaci8Ki2OwmMpHMpkGFgBk08uGQ=' does not exist; nothing to clear.","timestamp":"2026-11-30T10:35:04.587Z"}
+{"jellyfinUserId":"f0000000000000000000000000000001","level":"debug","message":"Avatar updated during login","timestamp":"2026-11-30T10:35:04.595Z","userId":1}

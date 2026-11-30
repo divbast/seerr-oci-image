@@ -49,6 +49,11 @@
       "allowedVersions": "<23"
     },
     {
+      "description": "test/acceptance/testdata/carried-over/make-fixtures.sh pins upstream's Seerr image and Overseerr's by digest as the record of what made the committed carried-over fixtures, which nothing in CI runs. Those pins move only when the fixtures are made again, by hand, with that script, so Renovate proposes no update for anything in that folder. No manager reads a shell script today; this keeps any later one off it.",
+      "matchFileNames": ["test/acceptance/testdata/carried-over/**"],
+      "enabled": false
+    },
+    {
       "description": "TestPostgres's PostgreSQL (test/acceptance/testdata/images.Dockerfile) stays at 18, the major Seerr's own compose.postgres.yaml runs at the release the Containerfile pins. Lift this when a stable Seerr moves that file to a new major.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["docker.io/library/postgres"],

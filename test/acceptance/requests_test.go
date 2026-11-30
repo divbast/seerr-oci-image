@@ -57,7 +57,8 @@ const jobsWithin = time.Minute
 // add the film by its TMDB id (POST /api/v3/movie), and a series request
 // Sonarr, by the series' TheTVDB id (POST /api/v3/series), each request
 // approved. The Radarr and Sonarr scans and the download sync, run from
-// the jobs API, then finish, and Seerr logs no error.
+// the jobs API, then finish, and Seerr logs no error, then or in the
+// logWithin after.
 func TestRequestsReachArrs(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -107,8 +108,7 @@ func TestRequestsReachArrs(t *testing.T) {
 	checks.True("the scans and the download sync finish", err == nil, errString(err))
 	logHasLine(tb, s.C, "Radarr scan complete")
 	logHasLine(tb, s.C, "Sonarr scan complete")
-	errs := loggedErrors(tb, s)
-	harness.Equal(checks, "Seerr logs no error", "none", none(errs))
+	noErrorsWithin(tb, s, logWithin)
 
 	for _, call := range []string{
 		`radarr "POST /api/v3/movie" 201`, `sonarr "POST /api/v3/series" 201`, `radarr "GET /api/v3/movie" 200`,
@@ -141,6 +141,34 @@ func jobsFinish(ctx context.Context, s *seerr, ids []string) error {
 		}
 		return nil
 	})
+}
+
+// noErrors checks Seerr's log has no error line, as a call to a name
+// the fakes do not answer, which only Seerr sees, leaves one. Seerr must
+// trust the fakes: its scheduled jobs call them in the background, the
+// Jellyfin scan every five minutes fetching the anime list over HTTPS.
+func noErrors(tb testing.TB, s *seerr) {
+	tb.Helper()
+	harness.Equal(harness.NewChecks(tb), "Seerr logs no error", "none", none(loggedErrors(tb, s)))
+}
+
+// noErrorsWithin is noErrors, read again every healthEvery for within,
+// failing on the first error line: for work that ends with nothing to
+// wait for, as the download sync, which logs only a failure.
+func noErrorsWithin(tb testing.TB, s *seerr, within time.Duration) {
+	tb.Helper()
+	deadline := time.Now().Add(within)
+	for {
+		if errs := loggedErrors(tb, s); len(errs) > 0 || time.Now().After(deadline) {
+			harness.Equal(harness.NewChecks(tb), "Seerr logs no error, within "+within.String(), "none", none(errs))
+			return
+		}
+		select {
+		case <-tb.Context().Done():
+			tb.Fatal(tb.Context().Err())
+		case <-time.After(healthEvery):
+		}
+	}
 }
 
 // loggedErrors are the error lines of Seerr's log, as its Logs page

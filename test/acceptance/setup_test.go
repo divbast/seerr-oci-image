@@ -133,8 +133,8 @@ func TestSetupJellyfin(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
 	tb := redacting(t)
-	s := startSeerr(tb, e, image, harness.Contract(tmpfsSize), configVolume(tb, e))
-	f := fakesOf(tb, e, image, s)
+	f := startFakes(tb, e, image, isolated(tb, e))
+	s := startTrusting(tb, e, image, f)
 	checks := harness.NewChecks(tb)
 
 	var me struct {
@@ -179,6 +179,7 @@ func TestSetupJellyfin(t *testing.T) {
 	send(tb, s.C, http.MethodGet, "/api/v1/auth/me", map[string]string{"Cookie": sessionCookie(tb, &a)}, nil, http.StatusOK, &me)
 	checks.True("the Jellyfin user signs in as user 1", me.ID == 1 && me.JellyfinUserID == jellyfinUserID &&
 		me.JellyfinUsername == f.JellyfinUser, me.JellyfinUserID)
+	noErrors(tb, s)
 	wrong, err := inHTTP(tb.Context(), s.C, http.MethodPost, loopbackOrigin+"/api/v1/auth/jellyfin",
 		map[string]string{"Content-Type": "application/json"}, `{"username":"admin","password":"not-the-password"}`)
 	checks.True("a wrong password is refused", err == nil && wrong.Status >= 400, errString(err)+" "+harness.Clip(wrong.Body))
@@ -215,29 +216,25 @@ type plexDevice struct {
 // itself, through plex.tv's own pages, and hands Seerr the token it gets;
 // that part has no browser here, and only plex.tv's real pages could play
 // it. With the token, Seerr asks plex.tv for the account, which becomes
-// its first user, and a wrong token is refused; lists the account's
+// its first user; lists the account's
 // servers from plex.tv, and reaches the one it finds; saves the Plex
 // server's settings, which it tests by asking the server for its identity;
 // and syncs the server's libraries. After the wizard's last step, the
-// same account signs in again.
+// same account signs in again, Seerr has logged no error, and a wrong
+// token is refused.
 func TestPlexSignIn(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
 	tb := redacting(t)
 	f := startFakes(tb, e, image, isolated(tb, e))
-	s := startTrusting(tb, e, image, f, nil)
+	s := startTrusting(tb, e, image, f)
 	checks := harness.NewChecks(tb)
-
-	a, err := inHTTP(tb.Context(), s.C, http.MethodPost, loopbackOrigin+"/api/v1/auth/plex",
-		map[string]string{"Content-Type": "application/json"}, `{"authToken":"not-the-token"}`)
-	checks.True("a wrong Plex token is refused", err == nil && a.Status == http.StatusInternalServerError,
-		errString(err)+" "+harness.Clip(a.Body))
 
 	var me struct {
 		ID    int    `json:"id"`
 		Email string `json:"email"`
 	}
-	a = send(tb, s.C, http.MethodPost, "/api/v1/auth/plex", nil, map[string]string{"authToken": f.PlexToken}, http.StatusOK, nil)
+	a := send(tb, s.C, http.MethodPost, "/api/v1/auth/plex", nil, map[string]string{"authToken": f.PlexToken}, http.StatusOK, nil)
 	cookie := map[string]string{"Cookie": sessionCookie(tb, &a)}
 	// The sign-in's answer leaves the email out; the session's user has it
 	send(tb, s.C, http.MethodGet, "/api/v1/auth/me", cookie, nil, http.StatusOK, &me)
@@ -264,6 +261,11 @@ func TestPlexSignIn(t *testing.T) {
 
 	send(tb, s.C, http.MethodPost, "/api/v1/auth/plex", nil, map[string]string{"authToken": f.PlexToken}, http.StatusOK, &me)
 	harness.Equal(checks, "the Plex account signs in again as user 1", 1, me.ID)
+	noErrors(tb, s)
+	wrong, err := inHTTP(tb.Context(), s.C, http.MethodPost, loopbackOrigin+"/api/v1/auth/plex",
+		map[string]string{"Content-Type": "application/json"}, `{"authToken":"not-the-token"}`)
+	checks.True("a wrong Plex token is refused", err == nil && wrong.Status == http.StatusInternalServerError,
+		errString(err)+" "+harness.Clip(wrong.Body))
 
 	for _, call := range []string{
 		`plex.tv "GET /users/account.json" 200`, `plex.tv "GET /users/account.json" 401`, `plex.tv "GET /api/resources" 200`,
@@ -282,8 +284,7 @@ func TestAvatarProxy(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
 	tb := redacting(t)
-	s := startSeerr(tb, e, image, harness.Contract(tmpfsSize), configVolume(tb, e))
-	setUp(tb, e, image, s)
+	s, _ := startOnFakes(tb, e, image)
 	f := s.fakes
 	signedIn := map[string]any{"username": f.JellyfinUser, "password": f.JellyfinPassword}
 	send(tb, s.C, http.MethodPost, "/api/v1/auth/jellyfin", nil, signedIn, http.StatusOK, nil)
@@ -296,6 +297,7 @@ func TestAvatarProxy(t *testing.T) {
 	cached := cachedFiles(tb, s, "avatar")
 	checks.True("Seerr keeps the picture under /config/cache/images/avatar",
 		slices.ContainsFunc(cached, func(p string) bool { return strings.HasSuffix(p, ".png") }), none(cached))
+	noErrors(tb, s)
 }
 
 // The first bytes of a JPEG file and of a PNG one.

@@ -248,9 +248,10 @@ const (
 )
 
 // carryOverCode is Node that copies the fixture at fixtureDir into
-// /config, and gives /config and all in it to the uid and gid
-// process.argv[1] names, as a user's chown -R does.
-const carryOverCode = `fs.cpSync('/fixture', '/config', { recursive: true });
+// /config, links as links and without the REUSE sidecars, which are the
+// repository's and no image's, and gives /config and all in it to the
+// uid and gid process.argv[1] names, as a user's chown -R does.
+const carryOverCode = `fs.cpSync('/fixture', '/config', { recursive: true, verbatimSymlinks: true, filter: (p) => !p.endsWith('.license') });
 const id = Number(process.argv[1]);
 for (const p of fs.readdirSync('/config', { recursive: true })) fs.lchownSync('/config/' + p, id, id);
 fs.chownSync('/config', id, id);
@@ -266,7 +267,8 @@ var carriedUser = localUser{Email: "carried@example.test", Password: "carried-ov
 // that says to chown it to 65532. Once chowned, as that line says, Seerr
 // starts on it. Upstream's keeps its settings, its API key and the
 // application title, and its users, the local one signing in with the
-// password upstream's bcrypt hashed. Overseerr's, whose settings name no
+// password upstream's bcrypt hashed. Each keeps the logs the old image
+// wrote, and Seerr logs on beside them. Overseerr's, whose settings name no
 // media server, migrates: Seerr logs the migration, and the settings now
 // name Plex, and Seerr's title in place of Overseerr's.
 func TestCarriedOverConfig(t *testing.T) {
@@ -328,10 +330,12 @@ func TestCarriedOverConfig(t *testing.T) {
 			checks.True("Seerr keeps the carried-over API key", main.APIKey == settings.Main.APIKey, "")
 			if from == "overseerr" {
 				logHasLine(tb, s.C, "Overseerr to Seerr migration completed successfully")
+				carriedLogs(tb, s)
 				checks.True("the settings now name Plex, and Seerr's title", main.MediaServerType == plexServer &&
 					main.ApplicationTitle == "Seerr", main.ApplicationTitle)
 				return
 			}
+			carriedLogs(tb, s)
 			harness.Equal(checks, "Seerr keeps the carried-over title", "Carried Over", main.ApplicationTitle)
 			var users struct {
 				Results []struct {
@@ -349,6 +353,47 @@ func TestCarriedOverConfig(t *testing.T) {
 			signIn(tb, s, carriedUser)
 		})
 	}
+}
+
+// carriedLogsCode is Node that prints, as JSON, the files and links in
+// /config/logs, each with its owner, and what /config/logs/seerr.log, the
+// link Seerr's logger keeps to the day's file, holds.
+const carriedLogsCode = `const fs = require('node:fs');
+const entries = fs.readdirSync('/config/logs').map((n) => [n, fs.lstatSync('/config/logs/' + n).uid]);
+process.stdout.write(JSON.stringify({ entries, today: fs.readFileSync('/config/logs/seerr.log', 'utf8') }));`
+
+// carriedLogs checks the logs folder carried over: every file in it
+// Seerr's, as the chown left it, those the old image wrote still there,
+// and Seerr's own log, through its link, holding this start. When the
+// fixture's day is today, that is the carried file, appended to.
+func carriedLogs(tb testing.TB, s *seerr) {
+	tb.Helper()
+	out, err := inNode(tb.Context(), s.C, "", carriedLogsCode)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var got struct {
+		Entries [][2]any `json:"entries"`
+		Today   string   `json:"today"`
+	}
+	if err = json.Unmarshal([]byte(out), &got); err != nil {
+		tb.Fatal(err)
+	}
+	checks := harness.NewChecks(tb)
+	names := make([]string, 0, len(got.Entries))
+	var foreign []string
+	for _, e := range got.Entries {
+		name, _ := e[0].(string)
+		names = append(names, name)
+		if uid, _ := e[1].(float64); uid != 65532 {
+			foreign = append(foreign, name)
+		}
+	}
+	harness.Equal(checks, "every file in /config/logs is uid 65532's", "none", none(foreign))
+	checks.True("the old image's logs are still there", slices.ContainsFunc(names, func(n string) bool {
+		return strings.HasSuffix(n, "-2026-11-30.log")
+	}), strings.Join(names, ", "))
+	checks.True("Seerr's log, through its link, holds this start", strings.Contains(got.Today, readyLine), harness.Clip(got.Today))
 }
 
 // plexServer is the media server type Seerr records for Plex

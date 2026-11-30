@@ -7,6 +7,7 @@ import (
 	"embed"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // tmdbFiles are TMDB's answers, one JSON file for each call the fake
@@ -25,7 +26,8 @@ const (
 )
 
 // tmdbAPI answers, under /3, the calls Seerr's discover, search, film
-// and series pages make, and Sonarr's scan's lookup of the series by its
+// and series pages make, a search with both fixtures only when its query
+// holds "fixture", and with nothing otherwise, and Sonarr's scan's lookup of the series by its
 // TheTVDB id, from tmdbFiles. Every call needs an api_key, as TMDB's own
 // does; Seerr sends its built-in one.
 func tmdbAPI() http.Handler {
@@ -43,6 +45,12 @@ func tmdbAPI() http.Handler {
 			return
 		}
 		name := files[route(r)]
+		// A search finds the fixtures only by a word of their titles, as
+		// TMDB's would
+		if route(r) == "GET /3/search/multi" && !strings.Contains(strings.ToLower(r.URL.Query().Get("query")), "fixture") {
+			writeJSON(w, http.StatusOK, map[string]any{"page": 1, "total_pages": 1, "total_results": 0, "results": []any{}})
+			return
+		}
 		if name == "" {
 			writeJSON(w, http.StatusNotFound, map[string]any{"status_code": 34, "status_message": "not found"})
 			return

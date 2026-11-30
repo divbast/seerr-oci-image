@@ -98,12 +98,17 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-// TestArrAdds: what Seerr adds to a fake *arr, it lists and looks up
-// from then on, with an id.
+// TestArrAdds: an add without the fake's quality profile and root
+// folder is refused; what Seerr adds with them, a fake *arr lists and
+// looks up from then on, with an id.
 func TestArrAdds(t *testing.T) {
 	t.Parallel()
 	a := newArr("radarr", "key")
-	code, _ := status(a, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v3/movie?apikey=key", strings.NewReader(`{"tmdbId":990001}`)))
+	if code, _ := status(a, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v3/movie?apikey=key",
+		strings.NewReader(`{"tmdbId":990001}`))); code != http.StatusBadRequest {
+		t.Errorf("an add with no profile or folder answered %d, want 400", code)
+	}
+	code, _ := status(a, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v3/movie?apikey=key", strings.NewReader(`{"tmdbId":990001,"qualityProfileId":1,"rootFolderPath":"/media"}`)))
 	if code != http.StatusCreated {
 		t.Fatalf("adding a film answered %d, want 201", code)
 	}
@@ -132,12 +137,20 @@ func TestTMDBFiles(t *testing.T) {
 		"/3/discover/movie", "/3/discover/tv", "/3/search/multi", "/3/movie/" + strconv.Itoa(filmID), "/3/tv/" + strconv.Itoa(seriesID),
 		"/3/find/" + strconv.Itoa(seriesTVDBID),
 	} {
-		code, body := status(tmdbAPI(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, path+"?api_key=k", http.NoBody))
+		code, body := status(tmdbAPI(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, path+"?api_key=k&query=Fixture",
+			http.NoBody))
 		var v map[string]any
 		if code != http.StatusOK || json.Unmarshal([]byte(body), &v) != nil {
 			t.Errorf("GET %s answered %d, not a JSON object", path, code)
 		}
+		if name, ok := strings.CutPrefix(path, "/3/search/"); ok && !strings.Contains(body, `"total_results": 2`) {
+			t.Errorf("the %s search for Fixture found %s, want both fixtures", name, body)
+		}
 		served[body] = true
+	}
+	if _, body := status(tmdbAPI(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/3/search/multi?api_key=k&query=other",
+		http.NoBody)); !strings.Contains(body, `"total_results":0`) {
+		t.Errorf("a search for another word found %s, want nothing", body)
 	}
 	if len(served) != len(names) {
 		t.Errorf("%d different answers for %d files", len(served), len(names))

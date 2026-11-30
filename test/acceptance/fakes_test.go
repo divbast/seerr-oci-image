@@ -6,7 +6,6 @@ package acceptance
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -167,13 +166,12 @@ func (f *fakes) unanswered(r *redactor) []string {
 
 // startTrusting starts Seerr from image under the contract on f's
 // network with a new /config volume, trusting f's certificate authority
-// through NODE_EXTRA_CA_CERTS, as a user trusts a private one, with env
-// besides, and waits until it is healthy.
-func startTrusting(r *redactor, e harness.Engine, image string, f *fakes, env map[string]string) *seerr {
+// through NODE_EXTRA_CA_CERTS, as a user trusts a private one, and waits
+// until it is healthy.
+func startTrusting(r *redactor, e harness.Engine, image string, f *fakes) *seerr {
 	r.Helper()
-	all := map[string]string{"NODE_EXTRA_CA_CERTS": caFile}
-	maps.Copy(all, env)
-	s := startSeerrOn(r, e, image, f.Network, all, harness.Contract(tmpfsSize), configVolume(r, e), f.certsMount())
+	s := startSeerrOn(r, e, image, f.Network, map[string]string{"NODE_EXTRA_CA_CERTS": caFile}, harness.Contract(tmpfsSize),
+		configVolume(r, e), f.certsMount())
 	s.fakes = f
 	return s
 }

@@ -34,13 +34,14 @@ func TestPrivateCA(t *testing.T) {
 		errString(err)+" "+strconv.Itoa(a.Status))
 	logHasLine(tb, plain.C, untrustedLine)
 
-	trusting := startTrusting(tb, e, image, f, nil)
+	trusting := startTrusting(tb, e, image, f)
 	setUp(tb, e, image, trusting)
 	var test arrTest
 	trusting.api(tb, http.MethodPost, "/api/v1/settings/sonarr/test", server, http.StatusOK, &test)
 	checks.True("with NODE_EXTRA_CA_CERTS, the settings test lists Sonarr's profiles",
 		len(test.Profiles) == 1 && test.Profiles[0].Name == "Any", "")
 	f.saw(tb, `sonarr-tls "GET /api/v3/system/status" 200`)
+	noErrors(tb, trusting)
 }
 
 // untrustedLine is what Seerr logs when its Sonarr settings test meets a

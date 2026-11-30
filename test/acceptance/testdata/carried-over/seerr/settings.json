@@ -1,10 +1,10 @@
 {
- "clientId": "23c6f1b4-36b5-4021-ad9a-0b89ea41b0bf",
- "sessionSecret": "703b94348d4f78759529170e64bd1b249a121a9027bcc49b5782a98e025ef561",
- "vapidPrivate": "IggdPLO8E4o9OgFEpz2kpzTm8SA121V2mKaWSb-5ICk",
- "vapidPublic": "BHtlj_KAWKnkyAEFp8EX_KaZ5ITC-ueG7CUGMPaHcEzIvmbOY6wGWAzpD5_8apwdP9tXwpMc3nwstWFeWzfaQcA",
+ "clientId": "4d4d1dff-c8a0-451b-aeec-b99932e1132e",
+ "sessionSecret": "7152f8552f95590833875a101f5c8252ad1091d98396c1313b7cc9bbbfdea284",
+ "vapidPrivate": "Un-GsJpHRKgOo8ZITt-atL4d2N3QHKHKOt8IwfADupk",
+ "vapidPublic": "BJBUJVHIWE-QznmcpnkHsQy3iSf-CEYu6wwiFbbO7T0ol3AC7OgxRuvZV_g2N_g7w5xbgB1dMpUQ9E2dvXm98nw",
  "main": {
-  "apiKey": "MTc5NjAzMzIyMDMxMWMzZDVhZmEzLWY5YmEtNDM2Zi05YTA1LTA5NzBlYjllMDI2OQ==",
+  "apiKey": "MTc5NjAzNDkwMzQzMDZmOTE3ZGM0LTg5MzAtNGM1Yi1iODQ3LTUyMTI4MDYyMjE4ZQ==",
   "applicationTitle": "Carried Over",
   "applicationUrl": "",
   "cacheImages": false,

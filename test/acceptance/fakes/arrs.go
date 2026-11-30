@@ -16,8 +16,9 @@ import (
 // calls Seerr makes of each (Seerr's server/api/servarr), its settings
 // test, a request's lookup and add, its scan, and the download sync. It
 // starts with nothing in its library, and holds what Seerr adds, which
-// it prints as "<app> added tmdbId=<id>" for a film and "<app> added
-// tvdbId=<id>" for a series. Every call needs the API key, as apikey,
+// must name its one quality profile, 1, and its one root folder, /media;
+// it prints each add as "<app> added tmdbId=<id>" for a film and "<app>
+// added tvdbId=<id>" for a series. Every call needs the API key, as apikey,
 // which Seerr sends, or X-Api-Key.
 type arr struct {
 	app, key string
@@ -80,8 +81,11 @@ func (a *arr) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, list)
 	case "POST " + path:
 		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeJSON(w, http.StatusBadRequest, nil)
+		// The add must carry the profile and folder the fake offers, as
+		// Seerr's saved server settings name them
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || intOf(body["qualityProfileId"]) != 1 ||
+			body["rootFolderPath"] != "/media" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "an add needs qualityProfileId 1 and rootFolderPath /media"})
 			return
 		}
 		a.mu.Lock()
