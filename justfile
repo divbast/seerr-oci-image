@@ -58,9 +58,16 @@ ci-checkout:
     git -C .ci fetch -q --depth 1 https://github.com/divbast/ci "${sha}"
     git -C .ci checkout -q FETCH_HEAD && rm -rf .ci/bin
 
-# Every lint gate. Needs a running Docker daemon, for docker build --check
+# Every lint gate. Needs a running Docker daemon, for docker build --check,
+# logged in to dhi.io for the Containerfile's images, and the network, for
+# test/upstream and the pnpm pin, which read GitHub and the npm registry
 lint:
-    {{ just_executable() }} ci-fresh actions-check workflow-audit actionlint shell-lint go-lint go-test reuse-lint app-lint
+    {{ just_executable() }} ci-fresh actions-check workflow-audit actionlint shell-lint go-lint go-test reuse-lint app-lint pins-check
+
+# The pnpm the Containerfile pins, which must be the one Seerr's
+# package.json names at SEERR_COMMIT, with the registry's sha512
+pins-check:
+    go run ./cmd/divbast-pins -check
 
 # Every gate. Run before committing
 ci:
