@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -78,7 +79,7 @@ func TestServeRefusesUnwritableConfig(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // G302: so t.TempDir can remove it
 	var r recorder
 	var stderr bytes.Buffer
-	code := serve(t.Context(), dir, nil, r.run, &stderr)
+	code := serve(t.Context(), dir, mounted, nil, r.run, &stderr)
 	if want := refusal(dir, dir); code != 1 || stderr.String() != want {
 		t.Errorf("serve() = %d, %q; want 1, %q", code, stderr.String(), want)
 	}
@@ -151,7 +152,7 @@ func TestServeRefusesForeignConfig(t *testing.T) {
 			t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) //nolint:gosec // G302: so t.TempDir can remove it
 			var r recorder
 			var stderr bytes.Buffer
-			code := serve(t.Context(), dir, nil, r.run, &stderr)
+			code := serve(t.Context(), dir, mounted, nil, r.run, &stderr)
 			named := locked
 			if strings.HasPrefix(tt.lock, "logs/") {
 				// The logs are reached first through their links, which
@@ -173,7 +174,7 @@ func TestServeRefusesForeignConfig(t *testing.T) {
 	upstreamConfig(t, dir)
 	var r recorder
 	var stderr bytes.Buffer
-	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+	if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
 		t.Errorf("serve() on a writable upstream /config = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
 	}
 }
@@ -194,7 +195,7 @@ func TestServeNamesFirstForeignEntry(t *testing.T) {
 	}
 	var r recorder
 	var stderr bytes.Buffer
-	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "divbast-seerr: "+filepath.Join(dir, "settings.json")+" cannot be written") {
+	if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "divbast-seerr: "+filepath.Join(dir, "settings.json")+" cannot be written") {
 		t.Errorf("serve() = %d, %q; want 1, naming %s", code, stderr.String(), filepath.Join(dir, "settings.json"))
 	}
 
@@ -203,7 +204,7 @@ func TestServeNamesFirstForeignEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var r2 recorder
-	if code := serve(t.Context(), other, nil, r2.run, &stderr); code != 0 || r2.calls != 1 {
+	if code := serve(t.Context(), other, mounted, nil, r2.run, &stderr); code != 0 || r2.calls != 1 {
 		t.Errorf("serve() beside a read-only file of the user's own = %d, %d starts; want 0, one", code, r2.calls)
 	}
 }
@@ -221,7 +222,7 @@ func TestServeIgnoresStaleCheckFile(t *testing.T) {
 	}
 	var r recorder
 	var stderr bytes.Buffer
-	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+	if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
 		t.Errorf("serve() beside a stale check file = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
 	}
 	left, err := filepath.Glob(filepath.Join(dir, ".divbast-write-check*"))
@@ -251,7 +252,7 @@ func TestServeRefusesOtherPort(t *testing.T) {
 			t.Parallel()
 			var r recorder
 			var stderr bytes.Buffer
-			code := serve(t.Context(), t.TempDir(), tt.environ, r.run, &stderr)
+			code := serve(t.Context(), t.TempDir(), mounted, tt.environ, r.run, &stderr)
 			switch {
 			case tt.want != "" && (code != 1 || r.calls != 0 || stderr.String() != tt.want):
 				t.Errorf("serve() = %d, %d starts, %q; want 1, none, %q", code, r.calls, stderr.String(), tt.want)
@@ -277,7 +278,7 @@ func TestServeEnvironment(t *testing.T) {
 		"DB_TYPE=postgres", "DB_HOST=db", "DB_PASS=secret", "CONFIG_DIRECTORY=/app/config",
 		"NODE_OPTIONS=--max-old-space-size=512", "TMPDIR=/tmp", "XDG_CACHE_HOME=/home/node/.cache",
 	}
-	code := serve(t.Context(), dir, environ, r.run, &stderr)
+	code := serve(t.Context(), dir, mounted, environ, r.run, &stderr)
 	if code != 143 || stderr.Len() != 0 {
 		t.Errorf("serve() = %d, %q; want 143, nothing", code, stderr.String())
 	}
@@ -310,7 +311,7 @@ func TestServeMakesDirs(t *testing.T) {
 	for range 2 {
 		r := recorder{check: []string{tmp, next}}
 		var stderr bytes.Buffer
-		if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+		if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
 			t.Fatalf("serve() = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
 		}
 		if want := map[string]string{tmp: "0700", next: "0755"}; !maps.Equal(r.made, want) {
@@ -326,7 +327,7 @@ func TestServeMakesDirs(t *testing.T) {
 	}
 	var r recorder
 	var stderr bytes.Buffer
-	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 1 || r.calls != 0 || !strings.HasPrefix(stderr.String(), "divbast-seerr: could not create "+next+": ") {
+	if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 1 || r.calls != 0 || !strings.HasPrefix(stderr.String(), "divbast-seerr: could not create "+next+": ") {
 		t.Errorf("serve() with a file at cache = %d, %d starts, %q; want 1, none, a line naming %s", code, r.calls, stderr.String(), next)
 	}
 }
@@ -356,7 +357,7 @@ func TestServeEmptiesTmp(t *testing.T) {
 	}
 	var r recorder
 	var stderr bytes.Buffer
-	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+	if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
 		t.Fatalf("serve() = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
 	}
 	left, err := os.ReadDir(tmp)
@@ -418,7 +419,7 @@ func TestServeReplacesLinkedTmp(t *testing.T) {
 			check := tt.make(t, tmp)
 			var r recorder
 			var stderr bytes.Buffer
-			if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+			if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
 				t.Fatalf("serve() = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
 			}
 			check(t)
@@ -436,13 +437,13 @@ func TestServeReplacesLinkedTmp(t *testing.T) {
 // TestServeNeedsConfigMounted: with no /config at all, the line says the
 // image needs one mounted there, not a chown of a folder that is not
 // there.
-func TestServeNeedsConfigMounted(t *testing.T) {
+func TestServeNeedsConfigThere(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "config")
 	var r recorder
 	var stderr bytes.Buffer
 	want := "divbast-seerr: " + dir + " does not exist. Seerr keeps all its state there, so mount a volume or a folder at " + dir + "\n"
-	if code := serve(t.Context(), dir, nil, r.run, &stderr); code != 1 || r.calls != 0 || stderr.String() != want {
+	if code := serve(t.Context(), dir, mounted, nil, r.run, &stderr); code != 1 || r.calls != 0 || stderr.String() != want {
 		t.Errorf("serve() with no %s = %d, %d starts, %q; want 1, none, %q", dir, code, r.calls, stderr.String(), want)
 	}
 }
@@ -475,7 +476,7 @@ func TestServeJudgesLinkedEntryByTarget(t *testing.T) {
 			}
 			var r recorder
 			var stderr bytes.Buffer
-			code := serve(t.Context(), dir, nil, r.run, &stderr)
+			code := serve(t.Context(), dir, mounted, nil, r.run, &stderr)
 			if code != tt.want || (tt.want == 0) != (r.calls == 1) {
 				t.Errorf("serve() = %d, %d starts, %q; want %d", code, r.calls, stderr.String(), tt.want)
 			}
@@ -483,5 +484,68 @@ func TestServeJudgesLinkedEntryByTarget(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", stderr.String(), refusal(link, dir))
 			}
 		})
+	}
+}
+
+// mounted is the mount check every serve test but the mount's own takes:
+// something is mounted at every dir.
+func mounted(string) (bool, error) { return true, nil }
+
+// TestServeNeedsConfigMounted: with nothing mounted at /config, the
+// image's own empty folder on its read-only root, serve says to mount a
+// volume or a folder there, and starts nothing; with a mount table it
+// cannot read, it goes on to its other checks.
+func TestServeNeedsConfigMounted(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var r recorder
+	var stderr bytes.Buffer
+	none := func(string) (bool, error) { return false, nil }
+	want := "divbast-seerr: nothing is mounted at " + dir + ". Seerr keeps all its state there, so mount a volume or a folder at " + dir + "\n"
+	if code := serve(t.Context(), dir, none, nil, r.run, &stderr); code != 1 || r.calls != 0 || stderr.String() != want {
+		t.Errorf("serve() with nothing mounted = %d, %d starts, %q; want 1, none, %q", code, r.calls, stderr.String(), want)
+	}
+	stderr.Reset()
+	unreadable := func(string) (bool, error) { return false, fs.ErrNotExist }
+	if code := serve(t.Context(), dir, unreadable, nil, r.run, &stderr); code != 0 || r.calls != 1 {
+		t.Errorf("serve() with no mount table = %d, %d starts, %q; want 0, one", code, r.calls, stderr.String())
+	}
+}
+
+// TestMountedIn reads mount tables as /proc/self/mountinfo writes them:
+// a volume at /config, one at a path the kernel escapes, and none.
+func TestMountedIn(t *testing.T) {
+	t.Parallel()
+	const root = "36 35 0:31 / / ro,relatime master:1 - overlay overlay rw\n"
+	for _, tt := range []struct {
+		name, table, dir string
+		want             bool
+	}{
+		{"a volume at /config", root + "40 36 254:1 /volumes/x/_data /config rw,relatime - ext4 /dev/vda1 rw\n", "/config", true},
+		{"nothing at /config", root + "40 36 0:40 / /tmp rw - tmpfs tmpfs rw\n", "/config", false},
+		{"a path with a space", root + "40 36 254:1 / /my\\040config rw - ext4 /dev/vda1 rw\n", "/my config", true},
+		{"not a prefix", root + "40 36 254:1 / /config2 rw - ext4 /dev/vda1 rw\n", "/config", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "mountinfo")
+			if err := os.WriteFile(path, []byte(tt.table), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := mountedIn(path, tt.dir)
+			if err != nil || got != tt.want {
+				t.Errorf("mountedIn(%q) = %t, %v; want %t", tt.dir, got, err, tt.want)
+			}
+		})
+	}
+	if _, err := mountedIn(filepath.Join(t.TempDir(), "none"), "/config"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("mountedIn() with no table: %v, want fs.ErrNotExist", err)
+	}
+	bad := filepath.Join(t.TempDir(), "mountinfo")
+	if err := os.WriteFile(bad, []byte("40 36 254:1 / /x\\04\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mountedIn(bad, "/config"); err == nil {
+		t.Error("mountedIn() of a cut escape: no error")
 	}
 }

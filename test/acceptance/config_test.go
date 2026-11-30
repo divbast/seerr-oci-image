@@ -101,7 +101,8 @@ fs.chmodSync('/config', 0o755);
 // upstream's documentation sets it. Under --restart no, each start stops
 // within refuseWithin, exit 1, with one line saying what is wrong and what
 // to do, and is not started again: a /config volume mounted read-only;
-// none mounted, which leaves the image's own, on its read-only root; one
+// none mounted, which leaves the image's own, on its read-only root, and
+// is told to mount one; one
 // carried over from upstream's image, all uid 1000's; the same, of which
 // only the top folder was given to uid 65532, which Seerr would start on,
 // and stop at its first write; and PORT=5055.
@@ -124,7 +125,7 @@ func TestServeRefusals(t *testing.T) {
 		},
 		"no volume": {
 			mount: func(*testing.T) []harness.Mount { return nil },
-			want:  cannotWrite("/config", "read-only file system"),
+			want:  "divbast-seerr: nothing is mounted at /config. Seerr keeps all its state there, so mount a volume or a folder at /config",
 		},
 		"upstream's /config, uid 1000's": {
 			mount: func(t *testing.T) []harness.Mount {

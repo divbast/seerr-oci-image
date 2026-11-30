@@ -11,12 +11,13 @@
 //	divbast-seerr version  print the version
 //
 // serve refuses a PORT other than 8080, which the image serves on; checks
-// /config is there, and that it can write it, and each of the files and
-// folders in it that Seerr writes, where they already exist; creates
-// /config/tmp, which TMPDIR names for Seerr, and empties it of what a run
-// that was killed left there, and /config/cache/next, where the image's
-// /app/.next/cache leads, so that Next's image optimiser caches in
-// /config; and runs Seerr's server unchanged, in /app:
+// /config is there, that a volume or folder is mounted at it, as the
+// kernel's mount table says, and that it can write it, and each of the
+// files and folders in it that Seerr writes, where they already exist;
+// creates /config/tmp, which TMPDIR names for Seerr, and empties it of
+// what a run that was killed left there, and /config/cache/next, where the
+// image's /app/.next/cache leads, so that Next's image optimiser caches
+// in /config; and runs Seerr's server unchanged, in /app:
 //
 //	/usr/bin/node /app/dist/index.js
 //
@@ -122,7 +123,7 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		s, ctx := catchStops()
-		os.Exit(s.exit(serve(ctx, configDir, os.Environ(), s.running(runIn), os.Stderr)))
+		os.Exit(s.exit(serve(ctx, configDir, mountedHere, os.Environ(), s.running(runIn), os.Stderr)))
 	case "health":
 		os.Exit(health(context.Background(), os.Stderr))
 	case "version":
@@ -152,7 +153,7 @@ func runIn(ctx context.Context, dir string, argv, env []string) (int, error) {
 // appDir, with environ less what the image fixes, and plus it, unless ctx
 // has ended first: a stop, which it returns 0 for. It returns the exit
 // code, after one line to stderr when something failed.
-func serve(ctx context.Context, dir string, environ []string, run runFunc, stderr io.Writer) int {
+func serve(ctx context.Context, dir string, mounted mountFunc, environ []string, run runFunc, stderr io.Writer) int {
 	want := strconv.Itoa(port)
 	for _, kv := range environ {
 		if v, ok := strings.CutPrefix(kv, "PORT="); ok && v != "" && v != want {
@@ -162,6 +163,10 @@ func serve(ctx context.Context, dir string, environ []string, run runFunc, stder
 	}
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		complain(stderr, "%s does not exist. Seerr keeps all its state there, so mount a volume or a folder at %s", dir, dir)
+		return 1
+	}
+	if unmounted(mounted, dir) {
+		complain(stderr, "nothing is mounted at %s. Seerr keeps all its state there, so mount a volume or a folder at %s", dir, dir)
 		return 1
 	}
 	if err := writable(dir); err != nil {

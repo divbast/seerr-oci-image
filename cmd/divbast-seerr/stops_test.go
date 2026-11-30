@@ -53,7 +53,7 @@ func TestStopBeforeNode(t *testing.T) { //nolint:paralleltest // signals this pr
 	await(t, "the stop", func() bool { return ctx.Err() != nil })
 	var r recorder
 	var stderr bytes.Buffer
-	code := s.exit(serve(ctx, t.TempDir(), nil, s.running(r.run), &stderr))
+	code := s.exit(serve(ctx, t.TempDir(), mounted, nil, s.running(r.run), &stderr))
 	if code != 0 || r.calls != 0 || stderr.Len() != 0 {
 		t.Errorf("serve() stopped before Node = %d, %d starts, %q; want 0, none, nothing", code, r.calls, stderr.String())
 	}
@@ -61,7 +61,7 @@ func TestStopBeforeNode(t *testing.T) { //nolint:paralleltest // signals this pr
 	// A check that fails after the stop came still exits 0: the stop was
 	// first
 	stderr.Reset()
-	if code := s.exit(serve(ctx, t.TempDir(), []string{"PORT=5055"}, s.running(r.run), &stderr)); code != 0 || r.calls != 0 {
+	if code := s.exit(serve(ctx, t.TempDir(), mounted, []string{"PORT=5055"}, s.running(r.run), &stderr)); code != 0 || r.calls != 0 {
 		t.Errorf("exit of a refused serve after a stop = %d, %d starts; want 0, none", code, r.calls)
 	}
 }
@@ -73,7 +73,7 @@ func TestStopAfterNode(t *testing.T) { //nolint:paralleltest // signals this pro
 	s, ctx := catcher(t)
 	r := recorder{code: 1}
 	var stderr bytes.Buffer
-	code := serve(ctx, t.TempDir(), nil, s.running(r.run), &stderr)
+	code := serve(ctx, t.TempDir(), mounted, nil, s.running(r.run), &stderr)
 	if code != 1 || r.calls != 1 || s.exit(code) != 1 {
 		t.Fatalf("serve() = %d, %d starts, exit %d; want 1, one, 1", code, r.calls, s.exit(code))
 	}
@@ -96,7 +96,7 @@ func TestStopWhileNodeRuns(t *testing.T) { //nolint:paralleltest // signals this
 		return 137, nil
 	}
 	var stderr bytes.Buffer
-	if code := s.exit(serve(ctx, t.TempDir(), nil, s.running(run), &stderr)); code != 137 {
+	if code := s.exit(serve(ctx, t.TempDir(), mounted, nil, s.running(run), &stderr)); code != 137 {
 		t.Errorf("exit after a stop while Node ran = %d, want Run's 137", code)
 	}
 }
