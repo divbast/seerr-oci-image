@@ -493,10 +493,12 @@ EOF
 # has the runtime's own loader, in a chroot of the tree, list what each
 # native module loads, and fails one that needs a library the image does
 # not ship, or finds it outside the runtime's library directories and
-# the carrier's. Last, the runtime's Node, in the same chroot, loads the
-# three: sharp reports the carrier's libvips and makes a WebP of a PNG,
-# bcrypt hashes and checks a password, and sqlite3 reports the SQLite of
-# the libsqlite3-0 the image ships.
+# the carrier's. The runtime's Node must be the toolchain's, which built
+# the modules, down to every version it reports: its own, its ABI's and
+# those of the libraries it carries. Last, the runtime's Node, in the
+# same chroot, loads the three: sharp reports the carrier's libvips and
+# makes a WebP of a PNG, bcrypt hashes and checks a password, and sqlite3
+# reports the SQLite of the libsqlite3-0 the image ships.
 FROM runtimelibs AS runtimecheck
 COPY --from=runtime / /check/
 COPY --from=native /app /check/app
@@ -518,6 +520,12 @@ RUN --network=none files=$(find /out ! -type d -printf '%P\n'); \
     find /check/app /check/usr/local/lib/libvips -type f -exec chmod 0644 {} +; \
     ln -s /config/cache/next /check/app/.next/cache; \
     check-runtime /check; \
+    built=$(node -p 'JSON.stringify(process.versions)'); \
+    runs=$(chroot /check /usr/bin/node -p 'JSON.stringify(process.versions)'); \
+    if [[ "${runs}" != "${built}" ]]; then \
+        echo "ERROR: the runtime's Node is not the toolchain's, which built the native modules: it reports ${runs}, the toolchain ${built}. Move the runtime and -dev images together" >&2; \
+        exit 1; \
+    fi; \
     sqlite=$(sed -n 's/^Version: //p' /out/var/lib/dpkg/status.d/libsqlite3-0); \
     chroot /check /usr/bin/node -e " \
         const sharp = require('/app/node_modules/sharp'); \

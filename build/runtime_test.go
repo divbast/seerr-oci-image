@@ -28,11 +28,16 @@ func recorded(t *testing.T, name string) string {
 	return string(data)
 }
 
+// elfMagic is the first line of every module runtimeTree writes: ELF's
+// magic, by which check-runtime knows a module, whatever its name.
+const elfMagic = "\x7fELF\n"
+
 // runtimeTree writes a tree as the image's filesystem holds it, for the
 // stubs in testdata/runtime/stubs: /usr/bin/node holding what readelf
-// -lW printed for DHI's node, and each module under /app holding what the
-// runtime's loader listed for it, with edit applied, by the module's
-// path. It returns the tree's path.
+// -lW printed for DHI's node, and each module under /app, after ELF's
+// magic, holding what the runtime's loader listed for it, with edit
+// applied, by the module's path, and a script beside them, which is no
+// module. It returns the tree's path.
 func runtimeTree(t *testing.T, edit func(lists map[string]string)) string {
 	t.Helper()
 	root := t.TempDir()
@@ -46,8 +51,9 @@ func runtimeTree(t *testing.T, edit func(lists map[string]string)) string {
 	}
 	edit(lists)
 	for mod, list := range lists {
-		write(t, under(root, "app/"+mod), list)
+		write(t, under(root, "app/"+mod), elfMagic+list)
 	}
+	write(t, under(root, "app/node_modules/sharp/lib/index.js"), "module.exports = {};\n")
 	return root
 }
 
@@ -89,8 +95,11 @@ func TestCheckRuntimePasses(t *testing.T) {
 
 // TestCheckRuntime checks a module the loader cannot load, as one that
 // needs a library the image does not ship, or that finds one outside the
-// directories the image holds libraries in, fails; as does a tree with no
-// module, or a node that names no loader.
+// directories the image holds libraries in, or one the loader lists a
+// line for that names no library found, fails; that an ELF file is a
+// module whatever its name, and a file that is not ELF none, whatever its
+// name; and that a tree with no module, or a node that names no loader,
+// fails.
 func TestCheckRuntime(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -127,6 +136,27 @@ func TestCheckRuntime(t *testing.T) {
 			edit: func(l map[string]string) { clear(l) },
 			want: "holds no native module",
 		},
+		// An ELF file under /app is checked whatever its name.
+		"a library not named .node": {
+			edit: func(l map[string]string) {
+				l["node_modules/x/lib/libx.so.1"] = "exit 127\n/app/node_modules/x/lib/libx.so.1: error while loading shared libraries: liby.so.1: cannot open shared object file: No such file or directory\n"
+			},
+			want: "cannot load /app/node_modules/x/lib/libx.so.1",
+		},
+		// What glibc's loader prints for a symbol version a library lacks,
+		// with no " => ".
+		"a version not found": {
+			edit: func(l map[string]string) {
+				l[bcryptMod] += "\t/app/" + bcryptMod + ": /lib/aarch64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.34' not found (required by /app/" + bcryptMod + ")\n"
+			},
+			want: "printed a line that names no library found: \t/app/" + bcryptMod + ": /lib/aarch64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.34' not found",
+		},
+		"a library not found": {
+			edit: func(l map[string]string) {
+				l[sqliteMod] = strings.Replace(l[sqliteMod], "=> /lib/aarch64-linux-gnu/libsqlite3.so.0", "=> not found", 1)
+			},
+			want: "loads libsqlite3.so.0 from not found, outside",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -141,6 +171,13 @@ func TestCheckRuntime(t *testing.T) {
 	}
 
 	root := runtimeTree(t, func(map[string]string) {})
+	for mod := range listings {
+		write(t, under(root, "app/"+mod), "not ELF\n")
+	}
+	if r := checkRuntime(t, root); r.code != 1 || !strings.Contains(r.stderr, "holds no native module") {
+		t.Errorf("modules that are not ELF: exit %d, stderr:\n%s", r.code, r.stderr)
+	}
+	root = runtimeTree(t, func(map[string]string) {})
 	write(t, under(root, "usr/bin/node"), "Program Headers:\n  LOAD 0x000000\n")
 	if r := checkRuntime(t, root); r.code != 1 || !strings.Contains(r.stderr, "names no program interpreter") {
 		t.Errorf("a static node: exit %d, stderr:\n%s", r.code, r.stderr)

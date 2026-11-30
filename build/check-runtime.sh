@@ -4,19 +4,22 @@
 
 # Usage: check-runtime.sh ROOT
 #
-# Fails unless every native module under ROOT/app finds every library it
-# needs, and each of theirs, in ROOT, a tree that is the image's own
-# filesystem: the runtime's, with the image's files added. It asks the
-# runtime's own loader, the one ROOT/usr/bin/node names, run in ROOT by
-# chroot, to list what each module loads, as it would load it in the
-# image: through the module's RUNPATH, then the loader's default
-# directories. A library missing, the module's own or one another needs,
-# makes the loader fail on the module. Each must be found in the runtime's
+# Fails unless every native module under ROOT/app, every ELF file there
+# whatever its name, finds every library it needs, and each of theirs, in
+# ROOT, a tree that is the image's own filesystem: the runtime's, with the
+# image's files added. It asks the runtime's own loader, the one
+# ROOT/usr/bin/node names, run in ROOT by chroot, to list what each
+# module loads, as it would load it in the image: through the module's
+# RUNPATH, then the loader's default directories. A library missing, the
+# module's own or one another needs, makes the loader fail on the module. Each must be found in the runtime's
 # /lib or /usr/lib, or in /usr/local/lib/libvips, where the image holds
 # the libvips carrier's libraries; one found anywhere else, inside /app
 # say, fails. A library that duplicates code Node carries is not a fault:
 # libvips, libpng and libtiff need libz.so.1, which the runtime ships, and
-# Node exports a zlib of its own, which their calls bind to. It lists each
+# Node exports a zlib of its own, which their calls bind to. A line of the
+# loader's listing that names no library found, as "=> not found" or a
+# version the loader could not find does, fails, as does any line but the
+# kernel's vDSO and the loader itself, which name no file. It lists each
 # fault on its own ERROR line. On success it prints, for each module, how
 # many libraries it loads and from which directories, and exits 0.
 set -euo pipefail
@@ -46,13 +49,23 @@ if [[ -z "${loader}" ]]; then
 	exit 1
 fi
 
-if ! found=$(find "${root}/app" -type f -name '*.node'); then
-	echo "ERROR: find cannot read ${root}/app" >&2
+# A native module is any ELF file, whatever its name: one that begins
+# with ELF's magic. grep, which follows no link, finds the files with it
+# at the start of a line, exiting 1 when there is none and 2 when it
+# cannot read one, and head keeps those with it at the start of the file.
+magic=$'\x7fELF'
+status=0
+found=$(grep -r -l -a -- "^${magic}" "${root}/app") || status=$?
+if ((status > 1)); then
+	echo "ERROR: grep cannot read ${root}/app" >&2
 	exit 1
 fi
 modules=()
 while IFS= read -r path; do
-	[[ -z "${path}" ]] || modules+=("${path#"${root}"}")
+	[[ -n "${path}" ]] || continue
+	start=$(head -c 4 "${path}")
+	[[ "${start}" == "${magic}" ]] || continue
+	modules+=("${path#"${root}"}")
 done <<<"${found}"
 if ((${#modules[@]} == 0)); then
 	echo "ERROR: ${root}/app holds no native module" >&2
@@ -67,7 +80,14 @@ for module in "${modules[@]}"; do
 	libs=0
 	dirs=()
 	while IFS= read -r line; do
-		[[ "${line}" == *" => "* ]] || continue
+		if [[ "${line}" != *" => "* ]]; then
+			name=${line%% (*}
+			name=${name//[[:space:]]/}
+			if [[ "${name}" != linux-vdso.so.1 && "${name}" != linux-gate.so.1 && "${name}" != "${loader}" ]]; then
+				fail "the runtime's loader, listing ${module}, printed a line that names no library found: ${line}"
+			fi
+			continue
+		fi
 		lib=${line%% => *}
 		lib=${lib//[[:space:]]/}
 		at=${line#* => }

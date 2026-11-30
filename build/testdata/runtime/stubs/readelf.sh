@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# Stands in for readelf in checks_test.go's check-runtime tests, for -lW
+# Stands in for readelf in runtime_test.go's check-runtime tests, for -lW
 # alone. The node the test hands check-runtime is a file holding the
 # answer itself; testdata/runtime/node-lW.txt is what GNU readelf 2.44
 # printed for DHI's Node 22 runtime's /usr/bin/node. An empty file is one
