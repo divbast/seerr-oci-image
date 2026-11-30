@@ -213,8 +213,8 @@ func nodeRule(t *testing.T, dir string) map[string]any {
 	return preset.PackageRules[0]
 }
 
-// TestWritesNodeBounds checks the bounds file holds Node, both images and
-// the headers package, to the even majors engines.node admits, and that
+// TestWritesNodeBounds checks the bounds file holds DHI's Node images to
+// the even majors engines.node admits, and that
 // -check then finds nothing stale.
 func TestWritesNodeBounds(t *testing.T) {
 	t.Parallel()
@@ -234,7 +234,7 @@ func TestWritesNodeBounds(t *testing.T) {
 				t.Errorf("allowedVersions %v, want %s", got, want)
 			}
 			names, _ := json.Marshal(rule["matchPackageNames"])
-			if string(names) != `["dhi.io/node","/^nodejs-\\d+-dev$/"]` {
+			if string(names) != `["dhi.io/node"]` {
 				t.Errorf("matchPackageNames %s", names)
 			}
 			if d, _ := rule["description"].(string); !strings.Contains(d, engines) {

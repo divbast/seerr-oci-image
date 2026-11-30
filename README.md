@@ -517,8 +517,8 @@ Renovate opens a pull request for each new input, and merges it once
 every check passes:
 
 - each stable Seerr release, with its commit, and never a pre-release;
-- the Node runtime and its `-dev` image, with the Node headers package,
-  in one pull request;
+- the Node runtime and its `-dev` image, in one pull request; the build
+  installs the Node headers package for the `-dev` image's own Node;
 - each new digest of `ghcr.io/divbast/libvips:seerr`, with no wait, as
   divbast's own images have none;
 - the packages the build stages install, in one pull request, and the
@@ -534,13 +534,12 @@ commit, so there is never a pull request for pnpm alone.
 **Node moves only to a major Seerr accepts.** The same command writes
 `renovate-bounds.json`, a Renovate preset `renovate.json` extends, from
 the pinned release's `engines.node`: it lets Renovate move the Node
-images and the Node headers package to the even (LTS) Node majors that
-range admits, 22 today, and no other. Once a Seerr that also accepts a
-newer major is merged, Renovate proposes that major; its pull request
-needs the headers package, whose name carries the major
-(`nodejs-22-dev`), renamed by hand. A Seerr that stops accepting the
-image's Node fails `test/upstream`, which reads `engines.node` at the
-pinned commit, so its pull request cannot merge before Node moves.
+images to the even (LTS) Node majors that range admits, 22 today, and
+no other. Once a Seerr that also accepts a newer major is merged,
+Renovate proposes that major, and nothing else needs to change. A Seerr
+that stops accepting the image's Node fails `test/upstream`, which reads
+`engines.node` at the pinned commit, so its pull request cannot merge
+before Node moves.
 
 The suite's PostgreSQL stays on the major Seerr's own PostgreSQL example
 runs, 18 now, in the same way. The pins in `test/fixtures/` and

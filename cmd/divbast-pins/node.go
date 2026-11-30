@@ -73,9 +73,9 @@ func nodeAllowed(engines string) (string, error) {
 }
 
 // nodeBounds returns the bounds file for engines.node: a Renovate preset
-// with one rule, holding DHI's Node images and its Node headers package,
-// nodejs-<major>-dev, to the majors nodeAllowed gives; as two-space JSON
-// with a newline at its end.
+// with one rule, holding DHI's Node images to the majors nodeAllowed
+// gives; as two-space JSON with a newline at its end. The Node headers
+// package needs no rule: the toolchain reads it from the -dev image.
 func nodeBounds(engines string) ([]byte, error) {
 	allowed, err := nodeAllowed(engines)
 	if err != nil {
@@ -96,9 +96,9 @@ func nodeBounds(engines string) ([]byte, error) {
 		Description: boundsDescription,
 		PackageRules: []rule{{
 			Description: fmt.Sprintf("Node: Seerr's engines.node is %q, and its .npmrc sets engine-strict, so pnpm installs on no other Node. "+
-				"The image and the headers package move only to an even (LTS) major it admits.", engines),
-			MatchDatasources:  []string{"deb", "docker"},
-			MatchPackageNames: []string{"dhi.io/node", `/^nodejs-\d+-dev$/`},
+				"The runtime and -dev images move only to an even (LTS) major it admits.", engines),
+			MatchDatasources:  []string{"docker"},
+			MatchPackageNames: []string{"dhi.io/node"},
 			AllowedVersions:   allowed,
 		}},
 	}

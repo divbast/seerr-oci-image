@@ -18,8 +18,8 @@
 // (pnpm@X.Y.Z+sha512.<hex>) must be the registry's.
 //
 // Its engines.node gives renovate-bounds.json, a Renovate preset that
-// renovate.json extends: it holds DHI's Node images and the Node headers
-// package to the even (LTS) majors the range admits, so Renovate proposes
+// renovate.json extends: it holds DHI's Node images to the even (LTS)
+// majors the range admits, so Renovate proposes
 // a new Node major once a Seerr the image builds admits it, and never
 // before. The range must be alternatives joined by ||, each ^X.Y.Z,
 // >=X.Y.Z or X.Y.Z, with X.x and X allowed; any other is an error.

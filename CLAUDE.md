@@ -153,8 +153,8 @@ on arm64, under Docker and rootless Podman:
   install fails the build: a script ran. `next build` runs with no
   network, and a `next-swc-fallback` download fails it
 - **The three native modules are built from source, offline**, with the
-  lockfile's node-gyp against the toolchain's `nodejs-22-dev` headers
-  (`--nodedir=/usr`), which must be the image's own Node release:
+  lockfile's node-gyp against the toolchain's `nodejs-<major>-dev`
+  headers (`--nodedir=/usr`), which must be the image's own Node release:
   bcrypt, its `prebuilds/` deleted; sqlite3 against DHI's
   `libsqlite3-dev` (`--sqlite=/usr`), its bundled `deps/` deleted, and
   `libsqlite3-0` unpacked into the runtime, the same release; sharp
@@ -214,20 +214,23 @@ on arm64, under Docker and rootless Podman:
 - **Node moves only to an even major the pinned Seerr's `engines.node`
   admits** (`.npmrc` sets engine-strict). `go run ./cmd/divbast-pins`
   writes `renovate-bounds.json`, a Renovate preset that `renovate.json`
-  extends from `main`: one rule holding `dhi.io/node` and
-  `nodejs-<major>-dev` to a regex of those majors, `/^22\./` at v3.5.2.
+  extends from `main`: one rule holding `dhi.io/node`, runtime and
+  `-dev`, to a regex of those majors, `/^22\./` at v3.5.2.
   It reads `^X.Y.Z`, `>=X.Y.Z`, `X.Y.Z` and `X.x` joined by `||`, takes
   even majors alone, and any `>=` gives every even major; any other form,
   or no even major, is an error. It runs in each Seerr PR, so the bound
   moves with the release, and takes effect once that PR merges. No rule
   in `renovate.json` may set these packages' `allowedVersions`: a later
-  rule replaces the preset's. `nodejs-22-dev` moves in the `DHI Node`
-  group, since the toolchain fails unless it is the image's own Node.
-  `test/upstream`'s `TestNodeMajorInEngines` fails when the toolchain's
-  major is not admitted. **A new major is not yet automatic**: the
-  headers package's name carries the major, which Renovate cannot
-  change, so the major's PR fails until `nodejs-22-dev` and `nodejs-22`
-  are renamed in the Containerfile, the deb rule and the comments
+  rule replaces the preset's. `test/upstream`'s `TestNodeMajorInEngines`
+  fails when the toolchain's major is not admitted
+- **The Node headers package has no pin of its own.** Its name carries
+  the major (`nodejs-22-dev`), which a Renovate update cannot change, so
+  the toolchain reads both from the `-dev` image: the major from `node
+  --version`, the release from that major's `nodejs-<major>` package,
+  which must be that version, then installs
+  `nodejs-<major>-dev=<release>` and checks it got that release. The
+  image's digest pins the headers, and a Node major PR is the two images
+  alone. Never pin it on a line of its own again
 - **`pnpm-workspace.yaml` is read key by key.** Seerr has none at
   v3.5.2; its pnpm 11 branch has one. `test/upstream` lets through
   `overrides` and `engineStrict`, and the build lists, `allowBuilds` and
@@ -260,8 +263,9 @@ input and merges it once every check passes, while `SEERR_AUTOMERGE` is
   `v2.7.3-deprecated` never match), with the commit, 3-day hold, under
   the prefix `seerr:`, and `go run ./cmd/divbast-pins` as its post-upgrade
   task;
-- the DHI Node runtime and `-dev` images and `nodejs-22-dev` in one
-  group, within `renovate-bounds.json`'s majors;
+- the DHI Node runtime and `-dev` images in one group, within
+  `renovate-bounds.json`'s majors, the headers package following the
+  `-dev` image;
 - the libvips carrier's digest, no hold;
 - the build stages' DHI packages, `libsqlite3-0` among them, in one
   group;

@@ -19,7 +19,7 @@
     },
     {
       "customType": "regex",
-      "description": "The packages the Containerfile's toolchain stage installs and its runtimelibs stage downloads for the runtime, each pinned name=version on a line of its own, to Docker Hardened Images' own build: from DHI's own Debian repository, the one those stages' apt reads alone, whose amd64 and arm64 indexes carry the same versions. Most end +dhiN; DHI's own packages, such as nodejs-22-dev, do not. DHI deletes a superseded build, so a pin left behind fails the build until this moves it.",
+      "description": "The packages the Containerfile's toolchain stage installs and its runtimelibs stage downloads for the runtime, each pinned name=version on a line of its own, to Docker Hardened Images' own build: from DHI's own Debian repository, the one those stages' apt reads alone, whose amd64 and arm64 indexes carry the same versions. Most end +dhiN. The Node headers package is not one of them: the toolchain reads its name and version from the Node image, so it moves with the image's digest. DHI deletes a superseded build, so a pin left behind fails the build until this moves it.",
       "managerFilePatterns": ["/^Containerfile$/"],
       "matchStrings": [" (?<depName>[a-z0-9][a-z0-9.+-]*)=(?<currentValue>[0-9][^\\s=;]*) \\\\"],
       "datasourceTemplate": "deb",
@@ -45,7 +45,7 @@
       }
     },
     {
-      "description": "DHI's Node runtime and -dev images move together, in one pull request. renovate-bounds.json, which this file extends, holds them to the even Node majors engines.node admits at the pinned Seerr; no rule here may set their allowedVersions, as a later rule would replace that one.",
+      "description": "DHI's Node runtime and -dev images move together, in one pull request; the toolchain installs the Node headers package for the -dev image's own Node, so a new major needs nothing else. renovate-bounds.json, which this file extends, holds them to the even Node majors engines.node admits at the pinned Seerr; no rule here may set their allowedVersions, as a later rule would replace that one.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["dhi.io/node"],
       "groupName": "DHI Node",
@@ -69,14 +69,6 @@
       "groupName": "DHI build packages",
       "commitMessagePrefix": "build:",
       "automerge": true
-    },
-    {
-      "description": "nodejs-22-dev holds the headers of the image's own Node, and DHI publishes each with that Node's image, so it moves in the DHI Node group's pull request, with the images, not the build packages': the toolchain stage fails unless it is the image's own Node release. Both carry build:, so the group's subject is the same whichever upgrade Renovate lists first.",
-      "matchManagers": ["custom.regex"],
-      "matchDatasources": ["deb"],
-      "matchPackageNames": ["nodejs-22-dev"],
-      "groupName": "DHI Node",
-      "commitMessagePrefix": "build:"
     }
   ]
 }

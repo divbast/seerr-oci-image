@@ -30,18 +30,24 @@ ARG RUNTIME_IMAGE=dhi.io/node:22.23.5-debian13@sha256:ada4fa015d781be8258779c4dc
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
-# The tools every Seerr stage below uses, on Docker Hardened Images' Node
-# 22, the major Seerr's package.json admits in engines.node, which
-# test/upstream checks; Renovate holds it there. The packages come from
+# The tools every Seerr stage below uses, on Docker Hardened Images' Node,
+# at a major Seerr's package.json admits in engines.node, which
+# test/upstream checks; Renovate holds it there, through
+# renovate-bounds.json. The packages come from
 # DHI's own repository alone: Debian's sources are deleted first, so apt
 # takes nothing DHI does not build, and fails on anything it lacks rather
 # than falling back. Each package is pinned, one name=version a line, to
 # DHI's build, which Renovate's deb manager reads; DHI deletes a
 # superseded build, so a pin can fail the build until Renovate's PR moves
 # it. python3, make, g++ and pkgconf are what node-gyp builds the native
-# modules with; nodejs-22-dev holds the headers of the image's own Node,
-# so node-gyp downloads none, and must be the same release, which the
-# build checks; libsqlite3-dev is the SQLite sqlite3 builds against.
+# modules with; libsqlite3-dev is the SQLite sqlite3 builds against.
+# nodejs-<major>-dev holds the headers of the image's own Node, so
+# node-gyp downloads none. It is the one package not pinned on a line of
+# its own: its name and version are read from the image, its Node's major
+# from node --version and the release of that major's nodejs-<major>
+# package, which DHI publishes with it, so the digest that pins the image
+# pins the headers too, and a new Node major needs no rename. The build
+# checks the headers installed are that release.
 #
 # pnpm is run by the image's Node from its unpacked tarball, checked first
 # against PNPM_SHA512 with sha512sum: ADD's own --checksum compares only a
@@ -54,19 +60,29 @@ ARG PNPM_SHA512
 ADD https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz /tmp/pnpm.tgz
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN rm /etc/apt/sources.list.d/debian.sources \
+    && nodever=$(node --version) \
+    && if [[ ! "${nodever}" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then \
+        echo "ERROR: the image's node --version is ${nodever}, not vX.Y.Z" >&2; \
+        exit 1; \
+    fi \
+    && major="${BASH_REMATCH[1]}" \
+    && node=$(dpkg-query --show --showformat='${Version}' "nodejs-${major}") \
+    && if [[ "${node}" != "${nodever#v}-"* ]]; then \
+        echo "ERROR: the image's node is ${nodever}, and its nodejs-${major} package ${node}" >&2; \
+        exit 1; \
+    fi \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         g++=4:14.2.0-1+deb13u0+dhi0 \
         libsqlite3-dev=3.46.1-7+deb13u2+dhi4 \
         make=4.4.1-2+deb13u0+dhi1 \
-        nodejs-22-dev=22.23.5-1 \
+        "nodejs-${major}-dev=${node}" \
         pkgconf=1.8.1-4+deb13u0+dhi1 \
         python3=3.13.5-1+deb13u0+dhi0 \
     && rm -rf /var/lib/apt/lists/* \
-    && node=$(dpkg-query --show --showformat='${Version}' nodejs-22) \
-    && headers=$(dpkg-query --show --showformat='${Version}' nodejs-22-dev) \
+    && headers=$(dpkg-query --show --showformat='${Version}' "nodejs-${major}-dev") \
     && if [[ "${node}" != "${headers}" ]]; then \
-        echo "ERROR: the image's Node is ${node} and nodejs-22-dev ${headers}: node-gyp must build against the headers of the Node that loads the modules, so move the image and the package together" >&2; \
+        echo "ERROR: the image's Node is ${node} and nodejs-${major}-dev ${headers}: node-gyp must build against the headers of the Node that loads the modules" >&2; \
         exit 1; \
     fi \
     && echo "${PNPM_SHA512}  /tmp/pnpm.tgz" | sha512sum -c --quiet - \
