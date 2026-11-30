@@ -20,11 +20,11 @@ on:
     # also checks whether something outside this repository has changed: the
     # runner images, or the vulnerability database the scan reads, so a new
     # advisory against the pinned image shows within a day rather than a
-    # week. 19:07 UTC is 06:07 in Melbourne under daylight saving, 05:07
-    # outside it: 20 minutes after the LibreSpeed image's slot. GitHub
+    # week. 22:21 UTC is 09:21 in Melbourne under daylight saving, 08:21
+    # outside it: 14 minutes after the Bazarr image's slot. GitHub
     # starts scheduled runs late and in batches, so runs set apart this way
     # are less likely to start together.
-    - cron: '07 19 * * *'
+    - cron: '21 22 * * *'
   # The button: run from main, it publishes now, for an urgent fix.
   workflow_dispatch:
 
@@ -42,20 +42,11 @@ jobs:
     name: check
     uses: divbast/ci/.github/workflows/app-check.yml@75a11c54515820fde3f30333a170833c5f8f33d4 # v5.7.0
     with:
-      # PHPStan over the PHP layer: a Go or .NET app made from the template
-      # drops this with layers/php
-      php: true
       # The DHI login, without which dhi.io answers nothing: the lint and
       # the build log in with it to read a Containerfile's Docker Hardened
       # Images. An app whose divbast/infra entry has no dhi = true reads
       # both empty, and ci skips the login.
       dhi-username: ${{ vars.DHI_USERNAME }}
-      # The .NET and Python layers' images, which the lint verifies before
-      # it runs any. README.md's "Making a new app", step 0, drops this with
-      # layers/.
-      verify-containerfiles: |
-        layers/dotnet/Containerfile
-        layers/python/Containerfile
     secrets:
       DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
     permissions:
@@ -95,9 +86,9 @@ jobs:
       && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     uses: divbast/ci/.github/workflows/app-publish.yml@75a11c54515820fde3f30333a170833c5f8f33d4 # v5.7.0
     with:
-      image: ghcr.io/divbast/oci-image-template
-      version-arg: TEMPLATE_VERSION
-      description: A minimal divbast app, one page from a stdlib Go server. Zero capabilities, read-only root, non-root, no shell
+      image: ghcr.io/divbast/seerr
+      version-arg: SEERR_VERSION
+      description: Seerr, the media request manager for Jellyfin, Plex and Emby, built from source. Zero capabilities, read-only root, non-root, no shell
       # Decides against image, then pushes, attests and verifies in a
       # registry the job starts for itself, so nothing reaches ghcr.io. An
       # app made from this repository sets image to its own and removes

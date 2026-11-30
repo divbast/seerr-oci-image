@@ -10,10 +10,10 @@ name: stall
 
 on:
   schedule:
-    # Midway between two daily slots, which GitHub starts hours after
-    # build.yml's 19:07 UTC. Six minutes after the LibreSpeed image's stall
-    # check, so the two never start together.
-    - cron: '35 12 * * *'
+    # After build.yml's 22:21 UTC slot, which GitHub starts late, and in
+    # a minute no other repository's stall check shares. 23:45 UTC is 10:45
+    # in Melbourne under daylight saving, 09:45 outside it.
+    - cron: '45 23 * * *'
   workflow_dispatch:
 
 permissions: {}

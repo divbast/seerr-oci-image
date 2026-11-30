@@ -11,7 +11,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/divbast/oci-image-template/internal/server"
+	"github.com/divbast/seerr-oci-image/internal/server"
 )
 
 func TestApp(t *testing.T) {

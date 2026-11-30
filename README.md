@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
 <!-- SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee> -->
 
-# oci-image-template
+# seerr-oci-image
 
 A minimal working divbast app: one page, served by a stdlib Go server, in
 an image that runs at zero Linux capabilities, with no new privileges, on a
@@ -26,7 +26,7 @@ no image to pull. [Publishing](#publishing) says how.
 
 ## Base
 
-The image is one static Go binary, `/usr/local/bin/template`, on
+The image is one static Go binary, `/usr/local/bin/divbast-seerr`, on
 [distroless](https://github.com/GoogleContainerTools/distroless)'s
 `static-debian13`, which holds nothing else but CA certificates, time zones
 and the `nonroot` user. The binary is built in a `golang` stage, at the
@@ -70,7 +70,7 @@ on each before the lint reads any of them.
 | Port | 8080 (the page), 8081 (health, do not publish), and nothing else listens |
 | tmpfs required | `/tmp`, 16 MiB, which nothing can run from (`--tmpfs /tmp:size=16m,noexec,nosuid,nodev`) |
 | Volume | none |
-| Processes | one: the app, `template serve`, as PID 1 |
+| Processes | one: the app, `divbast-seerr serve`, as PID 1 |
 | Shell in image | none |
 | Package manager | none |
 | Outbound network | none |
@@ -86,16 +86,16 @@ Nothing in the image opens a connection out.
 
 There is no published image, so build one first, with Podman to match the
 command below: `just setup`, then `ENGINE=podman just build`, which tags it
-`localhost/oci-image-template:dev`.
+`localhost/seerr:dev`.
 
 ```bash
-podman run -d --name oci-image-template \
+podman run -d --name seerr \
   --cap-drop ALL --read-only --read-only-tmpfs=false \
   --security-opt no-new-privileges \
   --user 65532:65532 \
   --tmpfs /tmp:size=16m,noexec,nosuid,nodev \
   -p 8080:8080 \
-  localhost/oci-image-template:dev
+  localhost/seerr:dev
 ```
 
 `--read-only-tmpfs=false` is Podman's alone: without it, Podman mounts
@@ -124,13 +124,13 @@ and [#18904](https://github.com/containers/podman/issues/18904) track it. A
 Podman user passes it explicitly:
 
 ```bash
-podman run -d --health-cmd '["/usr/local/bin/template","health"]' localhost/oci-image-template:dev
+podman run -d --health-cmd '["/usr/local/bin/divbast-seerr","health"]' localhost/seerr:dev
 ```
 
 Under a Quadlet, the equivalent is:
 
 ```
-HealthCmd=["/usr/local/bin/template","health"]
+HealthCmd=["/usr/local/bin/divbast-seerr","health"]
 ```
 
 The array above has no leading `"CMD"` on purpose: Podman before 5.8.0
@@ -139,7 +139,7 @@ omitting it is what makes the check work across versions.
 
 | | |
 |---|---|
-| `/usr/local/bin/template health` | The in-container probe `HEALTHCHECK` runs. Asserts `/healthz` is 200 **and** `GET /` on 8080 answers exactly the page. Prints nothing when healthy; otherwise one line, `<check>: <reason>`, for each half that failed, and exits 1 |
+| `/usr/local/bin/divbast-seerr health` | The in-container probe `HEALTHCHECK` runs. Asserts `/healthz` is 200 **and** `GET /` on 8080 answers exactly the page. Prints nothing when healthy; otherwise one line, `<check>: <reason>`, for each half that failed, and exits 1 |
 | `http://127.0.0.1:8081/healthz` | 200 `ok` while the server runs |
 
 `/healthz` never goes through 8080's routes, so only the page's exact
@@ -173,7 +173,7 @@ since the commit the published `:latest` was built from, and the button, a
 manual run of `build` from `main`, publishes at once.
 
 Here, the publish job calls `app-publish.yml` with `rehearse: true`. It
-decides against `ghcr.io/divbast/oci-image-template`, which has never been
+decides against `ghcr.io/divbast/seerr`, which has never been
 published, so every slot and button run publishes. It then starts a
 registry inside the job and publishes there instead: it pushes each
 architecture, merges them into one index under a staging tag, attests the
@@ -223,21 +223,21 @@ are:
   move by pull requests of their own.
 
 Renovate merges its own pull requests once every check on one has passed,
-while the repository variable `OCI_IMAGE_TEMPLATE_AUTOMERGE` is `enabled`.
+while the repository variable `SEERR_AUTOMERGE` is `enabled`.
 Three kinds first wait for someone to approve them on the Dependency
 Dashboard: a new major version of divbast/ci, a raise of `go.mod`'s `go`
 line, and a .NET major. Any other value of the variable, or none, stops
 merging from the next run, and Renovate goes on opening and rebasing pull
 requests for a person to merge:
 
-    gh variable set OCI_IMAGE_TEMPLATE_AUTOMERGE --body disabled
+    gh variable set SEERR_AUTOMERGE --body disabled
 
 After a merge it rebases every open update the merge left behind, so each
 is tested again against the new `main` before it merges. It merges with a
 squash, which GitHub signs, because `main` accepts only signed commits.
 
 The App, the `renovate` environment holding its key,
-`OCI_IMAGE_TEMPLATE_AUTOMERGE` and this repository's rulesets are all
+`SEERR_AUTOMERGE` and this repository's rulesets are all
 managed from [divbast/infra](https://github.com/divbast/infra).
 
 ## Making a new app

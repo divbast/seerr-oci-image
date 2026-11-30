@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/divbast/oci-image-template/internal/server"
+	"github.com/divbast/seerr-oci-image/internal/server"
 )
 
 func TestHealth(t *testing.T) {

@@ -24,7 +24,7 @@ const (
 
 // binary is the app, which the image's ENTRYPOINT, HEALTHCHECK and the
 // contract's Exec all run.
-const binary = "/usr/local/bin/template"
+const binary = "/usr/local/bin/divbast-seerr"
 
 // serverArgv is PID 1's argv: the image's ENTRYPOINT, since nothing runs
 // before the server.

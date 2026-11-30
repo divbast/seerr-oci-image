@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
 <!-- SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee> -->
 
-# oci-image-template
+# seerr-oci-image
 
 A minimal working divbast app: one page served by a stdlib Go server, in a
 container image that runs at zero Linux capabilities, with no new
@@ -17,7 +17,7 @@ organisation's settings, rulesets and Renovate wiring live in
 `divbast/infra`.
 
 What makes the image this app's lives here: the Containerfile, the app
-(`cmd/template`, `internal/server`), and the acceptance tests, beside the
+(`cmd/divbast-seerr`, `internal/server`), and the acceptance tests, beside the
 PHP layer: its Containerfile fragment, Caddy and PHP configuration, page,
 and health probe and endpoint; beside the .NET layer: its whole
 Containerfile, demo app, health probe and build-stage checks; and beside
@@ -74,15 +74,15 @@ breaking change.
 | Volume | **none** |
 | Outbound network | **none** |
 | Shell, package manager | **none** |
-| Processes | **one**, the app as PID 1: `template serve` |
-| Healthy | the shipped probe, `template health`: `/healthz` **200** and loopback `GET /` **exactly** `Hello from oci-image-template` |
+| Processes | **one**, the app as PID 1: `divbast-seerr serve` |
+| Healthy | the shipped probe, `divbast-seerr health`: `/healthz` **200** and loopback `GET /` **exactly** `Hello from oci-image-template` |
 | Engine healthcheck | Docker runs it automatically. **Podman does not** — pass `--health-cmd` yourself |
 
 - **Podman never sees this image's `HEALTHCHECK`.** Its `libimage` reads a
   healthcheck only from a Docker-media-type manifest; divbast images publish
   as an OCI index, so Podman's OCI inspection branch never reaches the
   config's healthcheck field — no version of Podman does. Give Podman users
-  `--health-cmd '["/usr/local/bin/template","health"]'`
+  `--health-cmd '["/usr/local/bin/divbast-seerr","health"]'`
   (a Quadlet's `HealthCmd=` takes the same value) — no leading `"CMD"`,
   because Podman before 5.8.0 re-splits such an array into one token instead
   of running it. Tracked upstream as podman/podman#25454 and #18904. The
@@ -133,7 +133,7 @@ breaking change.
   main, since GitHub re-runs no checks when a base moves and a green check
   on a stale base proves nothing. **It merges its own PRs** once every
   check passes, with a squash, while the repository variable
-  `OCI_IMAGE_TEMPLATE_AUTOMERGE` is `enabled`; any other value stops
+  `SEERR_AUTOMERGE` is `enabled`; any other value stops
   merging from the next run. A new major of divbast/ci, a raise of
   `go.mod`'s `go` line, and a .NET major wait for approval on the
   Dependency Dashboard first. **A merge never publishes.** `build.yml`'s
@@ -143,7 +143,7 @@ breaking change.
   each day that updates have stopped flowing: a Renovate PR stuck, or
   Renovate silent
 - **The publish job rehearses.** `build.yml` calls `app-publish.yml` with
-  `image: ghcr.io/divbast/oci-image-template` and `rehearse: true`. It
+  `image: ghcr.io/divbast/seerr` and `rehearse: true`. It
   decides against that image on ghcr.io, which is never published, so
   every slot and button run publishes, into a registry the job starts for
   itself: push, a staging tag, a real attestation, its verification, the
@@ -162,7 +162,7 @@ breaking change.
 - **The binary must never carry a file capability.** A binary with a file
   capability cannot be exec'd at all under `--cap-drop ALL` — it dies with
   `Operation not permitted` and exit 126 — and the contract suite's
-  `file-capability` check, which runs `template version`, fails on one, as
+  `file-capability` check, which runs `divbast-seerr version`, fails on one, as
   `no-file-capability-xattr` fails on one anywhere in the image
 - **The application is one root-owned file, never written.** The binary
   is `COPY`'d from the build stage, and the app writes nothing, not even to
@@ -388,7 +388,7 @@ Once in place, these hold of it, and of SABnzbd:
   manager and rule there
 - **divbast/infra** holds the org's settings, this repository's rulesets
   and its template flag, the `divbast-renovate` App, the `renovate`
-  environment and `OCI_IMAGE_TEMPLATE_AUTOMERGE`
+  environment and `SEERR_AUTOMERGE`
 
 ## Key commands
 
@@ -403,7 +403,7 @@ Once in place, these hold of it, and of SABnzbd:
   `just build` wrote, under `ENGINE` (docker unless it says podman),
   through `divbast-testcount`, which fails the run unless a test passed and
   none failed or skipped. `just IMAGE=… acceptance` tests another image.
-  `ENGINE=docker IMAGE=localhost/oci-image-template:dev mise exec -- go test
+  `ENGINE=docker IMAGE=localhost/seerr:dev mise exec -- go test
   -run TestServes ./test/acceptance/` runs one test
 - `just test` — build, then the acceptance suite
 - `just lint` — pinact, zizmor, actionlint, ShellCheck and shfmt, the Go
