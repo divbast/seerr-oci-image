@@ -4,6 +4,9 @@
 package acceptance
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -104,13 +107,31 @@ func TestLogsAndJobs(t *testing.T) {
 	link, err := inNode(tb.Context(), s.C, "", `process.stdout.write(require('node:fs').readlinkSync(process.argv[1]))`,
 		configDir+"/logs/.machinelogs.json")
 	checks.True("the Logs page's file is a link to the day's", err == nil && strings.HasPrefix(link, ".machinelogs-"), link+errString(err))
-	var logs struct {
-		Results []logLine `json:"results"`
-	}
-	s.api(tb, http.MethodGet, "/api/v1/settings/logs?take=100", nil, http.StatusOK, &logs)
-	checks.True("the logs API returns lines", len(logs.Results) > 0, "")
-	found := slices.ContainsFunc(logs.Results, func(l logLine) bool { return l.Message == "Scheduled jobs loaded" })
-	checks.True("among them the setup's 'Scheduled jobs loaded'", found, "")
+	// Seerr's logger writes the file in the background, so the setup's
+	// line can come a moment after the setup's answer
+	var lines int
+	err = harness.Poll(tb.Context(), logWithin, healthEvery, func(ctx context.Context) error {
+		a, herr := inHTTP(ctx, s.C, http.MethodGet, loopbackOrigin+"/api/v1/settings/logs?take=100",
+			map[string]string{"X-Api-Key": s.key, "Accept": "application/json"}, "")
+		switch {
+		case herr != nil:
+			return herr
+		case a.Status != http.StatusOK:
+			return fmt.Errorf("GET /api/v1/settings/logs answered %d: %s", a.Status, harness.Clip(a.Body))
+		}
+		var logs struct {
+			Results []logLine `json:"results"`
+		}
+		if jerr := json.Unmarshal([]byte(a.Body), &logs); jerr != nil {
+			return fmt.Errorf("GET /api/v1/settings/logs answered no JSON: %w", jerr)
+		}
+		lines = len(logs.Results)
+		if !slices.ContainsFunc(logs.Results, func(l logLine) bool { return l.Message == "Scheduled jobs loaded" }) {
+			return harness.NotYet(fmt.Errorf("%d lines, none the setup's", lines))
+		}
+		return nil
+	})
+	checks.True("the logs API returns lines, among them the setup's 'Scheduled jobs loaded'", err == nil && lines > 0, errString(err))
 
 	var listed []struct {
 		ID   string    `json:"id"`

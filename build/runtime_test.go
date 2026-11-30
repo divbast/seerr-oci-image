@@ -75,10 +75,13 @@ func checkRuntime(t *testing.T, args ...string) result {
 
 // TestCheckRuntimePasses checks the image's tree as the build left it
 // passes, sharp loading the carrier's libraries and DHI's libz and
-// libzstd, and sqlite3 DHI's libsqlite3.
+// libzstd, and sqlite3 DHI's libsqlite3; as it does with an empty line
+// in a listing, which names nothing.
 func TestCheckRuntimePasses(t *testing.T) {
 	t.Parallel()
-	r := checkRuntime(t, runtimeTree(t, func(map[string]string) {}))
+	r := checkRuntime(t, runtimeTree(t, func(l map[string]string) {
+		l[bcryptMod] = strings.Replace(l[bcryptMod], "\n", "\n\n", 1)
+	}))
 	if r.code != 0 {
 		t.Fatalf("exit %d, want 0; stderr:\n%s", r.code, r.stderr)
 	}

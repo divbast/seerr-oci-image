@@ -4,10 +4,15 @@
 package acceptance
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/divbast/ci/harness"
 )
@@ -21,14 +26,15 @@ const jellyfinServer = 2
 
 // fakeJellyfinCode is Node that answers, on jellyfinPort, the Jellyfin
 // calls Seerr's setup makes, and nothing else: the sign-in of the one
-// administrator whose name and password are process.argv[1] and [2]
-// (POST /Users/AuthenticateByName, 401 for any other), the server's name
+// administrator whose name and password are in its environment, as
+// FAKE_JELLYFIN_USER and FAKE_JELLYFIN_PASSWORD, never on its command
+// line (POST /Users/AuthenticateByName, 401 for any other), the server's name
 // (GET /System/Info/Public), and the API key Seerr makes for itself (POST,
 // then GET, /Auth/Keys). Everything else is a 404, which Seerr's later
 // calls, its avatar check and its scans, take as a server with nothing to
 // say. It writes nothing anywhere.
 const fakeJellyfinCode = `const http = require('node:http');
-const [, user, password] = process.argv;
+const user = process.env.FAKE_JELLYFIN_USER, password = process.env.FAKE_JELLYFIN_PASSWORD;
 const account = {
   Id: 'f0000000000000000000000000000001', Name: user,
   ServerId: 'f0000000000000000000000000000002', Policy: { IsAdministrator: true },
@@ -75,14 +81,19 @@ func secret(r *redactor) string {
 	return s
 }
 
-// fakeJellyfin starts the fake Jellyfin on network, as the image's own
+// fakeWithin bounds the fake Jellyfin's start, to its first answer.
+const fakeWithin = 30 * time.Second
+
+// fakeJellyfin starts the fake Jellyfin on s's network, as the image's own
 // Node under the contract, for the administrator user with password, and
-// returns its address there.
-func fakeJellyfin(r *redactor, e harness.Engine, image, network, user, password string) string {
+// returns its address there once it answers Seerr's container: GET
+// /System/Info/Public, from inside s, answers 200.
+func fakeJellyfin(r *redactor, e harness.Engine, image string, s *seerr, user, password string) string {
 	r.Helper()
 	c, err := e.Start(r.Context(), r, &harness.RunSpec{
-		Image: image, Network: network, Confine: harness.Contract(tmpfsSize),
-		Entrypoint: []string{nodeBin}, Args: []string{"-e", fakeJellyfinCode, user, password},
+		Image: image, Network: s.Network, Confine: harness.Contract(tmpfsSize),
+		Env:        map[string]string{"FAKE_JELLYFIN_USER": user, "FAKE_JELLYFIN_PASSWORD": password},
+		Entrypoint: []string{nodeBin}, Args: []string{"-e", fakeJellyfinCode},
 		Extra: engineLogs(e),
 	})
 	if err != nil {
@@ -93,7 +104,21 @@ func fakeJellyfin(r *redactor, e harness.Engine, image, network, user, password 
 		r.Fatal(err)
 	}
 	if in.IP == "" {
-		r.Fatalf("the fake Jellyfin %s has no address on %s", c, network)
+		r.Fatalf("the fake Jellyfin %s has no address on %s", c, s.Network)
+	}
+	url := "http://" + net.JoinHostPort(in.IP, strconv.Itoa(jellyfinPort)) + "/System/Info/Public"
+	err = harness.Poll(r.Context(), fakeWithin, healthEvery, func(ctx context.Context) error {
+		a, herr := inHTTP(ctx, s.C, http.MethodGet, url, nil, "")
+		switch {
+		case herr != nil:
+			return harness.NotYet(herr)
+		case a.Status != http.StatusOK:
+			return harness.NotYet(fmt.Errorf("it answered %d", a.Status))
+		}
+		return nil
+	})
+	if err != nil {
+		r.Fatalf("the fake Jellyfin %s never answered GET %s from Seerr's container within %s: %v", c, url, fakeWithin, err)
 	}
 	return in.IP
 }
@@ -113,7 +138,7 @@ type localUser struct {
 func setUp(r *redactor, e harness.Engine, image string, s *seerr) localUser {
 	r.Helper()
 	admin, password := "admin", secret(r)
-	ip := fakeJellyfin(r, e, image, s.Network, admin, password)
+	ip := fakeJellyfin(r, e, image, s, admin, password)
 	a := send(r, s.C, http.MethodPost, "/api/v1/auth/jellyfin", nil, map[string]any{
 		"username": admin, "password": password, "hostname": ip, "port": jellyfinPort,
 		"useSsl": false, "urlBase": "", "email": "admin@example.test", "serverType": jellyfinServer,

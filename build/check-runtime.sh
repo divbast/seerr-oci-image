@@ -19,7 +19,8 @@
 # Node exports a zlib of its own, which their calls bind to. A line of the
 # loader's listing that names no library found, as "=> not found" or a
 # version the loader could not find does, fails, as does any line but the
-# kernel's vDSO and the loader itself, which name no file. It lists each
+# kernel's vDSO and the loader itself, which name no file, and an empty
+# one. It lists each
 # fault on its own ERROR line. On success it prints, for each module, how
 # many libraries it loads and from which directories, and exits 0.
 set -euo pipefail
@@ -80,6 +81,8 @@ for module in "${modules[@]}"; do
 	libs=0
 	dirs=()
 	while IFS= read -r line; do
+		# An empty line names nothing, and says nothing wrong
+		[[ -n "${line//[[:space:]]/}" ]] || continue
 		if [[ "${line}" != *" => "* ]]; then
 			name=${line%% (*}
 			name=${name//[[:space:]]/}

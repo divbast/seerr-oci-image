@@ -28,7 +28,8 @@ var startLacks = []string{
 // TestStartsHealthy is a first start on an empty /config, under the
 // contract, on a network with no route out: the shipped probe passes
 // within the image's start period, and the engine itself then reports the
-// container healthy. Seerr's log holds none of startLacks. How long each
+// container healthy. Seerr's log says its server is ready, and holds none
+// of startLacks. How long each
 // took is logged, as the measure the start period is set from.
 func TestStartsHealthy(t *testing.T) {
 	t.Parallel()
@@ -45,18 +46,15 @@ func TestStartsHealthy(t *testing.T) {
 	probeTook := time.Since(begun)
 	checks.True("the shipped probe passes within the start period, "+startPeriod.String(), err == nil && probeTook < startPeriod,
 		probeTook.String()+": "+errString(err))
+	hideKey(tb, c)
 	if err != nil {
 		return
 	}
-	key, err := apiKey(tb.Context(), c)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tb.hide(key)
 	err = c.EngineHealthy(tb.Context(), startPeriod)
 	engineTook := time.Since(begun)
 	checks.True(e.Name()+" reports the container healthy", err == nil, errString(err))
 	tb.Logf("%s: the shipped probe passed %s after the start, and %s reported it healthy %s after it", e.Name(), probeTook, e.Name(), engineTook)
+	logHasLine(tb, c, readyLine)
 	for _, needle := range startLacks {
 		harness.LogLacks(tb, c, "Seerr's log does not say "+needle, needle)
 	}
@@ -225,8 +223,8 @@ catch (e) { console.log(e.code); }
 // /tmp is the read-only root's, so nothing can write there. Seerr starts
 // healthy all the same, sets up, signs a user in, serves its sign-in page
 // and an image through Next's optimiser, which caches in /config, and its
-// log holds none of startLacks: Seerr, Next and Node need no /tmp, since
-// TMPDIR is /config/tmp.
+// log says its server is ready, and holds none of startLacks: Seerr, Next
+// and Node need no /tmp, since TMPDIR is /config/tmp.
 func TestRunsWithoutTmp(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -241,6 +239,7 @@ func TestRunsWithoutTmp(t *testing.T) {
 	img := optimised(tb, s)
 	checks.True("Next's optimiser answers 200 with WebP", img.Status == http.StatusOK && img.Type == "image/webp", img.Type)
 	checks.True("it cached the image in /config/cache/next/images", len(optimiserCache(tb, s)) > 0, "")
+	logHasLine(tb, s.C, readyLine)
 	for _, needle := range startLacks {
 		harness.LogLacks(tb, s.C, "Seerr's log does not say "+needle, needle)
 	}

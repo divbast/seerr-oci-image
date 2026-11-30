@@ -136,6 +136,7 @@ func startSeerr(r *redactor, e harness.Engine, image string, confine harness.Con
 		r.Fatal(err)
 	}
 	if err = waitHealthy(r.Context(), c); err != nil {
+		hideKey(r, c)
 		r.Fatalf("Seerr never became healthy: %v", err)
 	}
 	key, err := apiKey(r.Context(), c)
@@ -144,6 +145,42 @@ func startSeerr(r *redactor, e harness.Engine, image string, confine harness.Con
 	}
 	r.hide(key)
 	return &seerr{C: c, Network: network, key: key}
+}
+
+// hideKey has r hide the API key in c's settings.json, if Seerr has
+// written one, before a failure prints the container's log: the harness
+// prints it when the test ends failed.
+func hideKey(r *redactor, c *harness.Container) {
+	r.Helper()
+	if key, err := apiKey(r.Context(), c); err == nil {
+		r.hide(key)
+	}
+}
+
+// readyLine is what Seerr's log says once its server listens, which a
+// start always prints.
+const readyLine = "Server ready on port 8080"
+
+// logWithin bounds the wait for a line to reach the engine's log.
+const logWithin = 10 * time.Second
+
+// logHasLine checks c's log holds needle within logWithin: the line the
+// checks for what a log lacks stand on, since an empty or lost log lacks
+// everything.
+func logHasLine(tb testing.TB, c *harness.Container, needle string) {
+	tb.Helper()
+	var logs string
+	err := harness.Poll(tb.Context(), logWithin, healthEvery, func(ctx context.Context) error {
+		var lerr error
+		if logs, lerr = c.Logs(ctx); lerr != nil {
+			return harness.NotYet(lerr)
+		}
+		if !strings.Contains(logs, needle) {
+			return harness.NotYet(errors.New("not yet in the log"))
+		}
+		return nil
+	})
+	harness.NewChecks(tb).True("Seerr's log says "+needle, err == nil, errString(err)+" "+harness.Clip(logs))
 }
 
 // inNode runs code, a Node program, in c as the container's user, with
