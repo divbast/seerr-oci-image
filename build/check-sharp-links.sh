@@ -21,6 +21,7 @@
 # carrier that moved a GLib into it fails here too. It lists each fault on
 # its own ERROR line. On success it prints what MODULE needs, and exits 0.
 set -euo pipefail
+shopt -s inherit_errexit
 export LC_ALL=C
 
 FAILED=0
