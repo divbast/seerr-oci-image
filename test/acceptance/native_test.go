@@ -46,7 +46,7 @@ db.get('select sqlite_version() as v', (e, r) => {
 // signs in with their password, through POST /api/v1/auth/local, which
 // bcrypt checks, and is refused with another. sqlite3: Seerr's database
 // is in /config/db, in WAL mode, with its write-ahead log beside it, and
-// runs the SQLite of the libsqlite3-0 the Containerfile pins, DHI's, not
+// runs the SQLite of the libsqlite3-0 apt.lock.json locks, DHI's, not
 // one of its own. sharp: it loads the libvips of the carrier, as the
 // carrier's record in the image's SBOM names it.
 func TestNativeModules(t *testing.T) {
@@ -81,9 +81,9 @@ func TestNativeModules(t *testing.T) {
 	checks.True("the local user's password is stored as a bcrypt hash", got.Bcrypt, "")
 	checks.True(database+" is a file", got.DB, "")
 	checks.True(database+"-wal, its write-ahead log, is a file", got.WAL, "")
-	pin := containerfileArg(tb, "libsqlite3-0")
+	pin := lockedVersion(tb, "runtimelibs", "libsqlite3-0")
 	want, _, _ := strings.Cut(pin, "-")
-	harness.Equal(checks, "sqlite3 runs the SQLite of the libsqlite3-0 the Containerfile pins, "+pin, want, got.SQLite)
+	harness.Equal(checks, "sqlite3 runs the SQLite of the libsqlite3-0 apt.lock.json locks, "+pin, want, got.SQLite)
 	checks.True("the SBOM names the carrier's libvips", got.Carrier != "", "")
 	harness.Equal(checks, "sharp loads the carrier's libvips", got.Carrier, got.Vips)
 }

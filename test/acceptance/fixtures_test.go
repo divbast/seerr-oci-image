@@ -430,20 +430,64 @@ func startAgain(tb testing.TB, e harness.Engine, c *harness.Container) {
 }
 
 // containerfileArg returns what the Containerfile sets name to: the value
-// of its line `ARG <name>=<value>`, or the version of an apt package it
-// pins, on an indented line `<name>=<version>`. It is what the image must
-// report.
+// of its line `ARG <name>=<value>`. It is what the image must report.
 func containerfileArg(tb testing.TB, name string) string {
 	tb.Helper()
 	data, err := os.ReadFile("../../Containerfile")
 	if err != nil {
 		tb.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?m)^(?:ARG |\s+)` + regexp.QuoteMeta(name) + `=(\S+)`).FindSubmatch(data)
+	m := regexp.MustCompile(`(?m)^ARG ` + regexp.QuoteMeta(name) + `=(\S+)`).FindSubmatch(data)
 	if m == nil {
-		tb.Fatalf("the Containerfile has no ARG %s= line, nor a %s= pin", name, name)
+		tb.Fatalf("the Containerfile has no ARG %s= line", name)
 	}
 	return string(m[1])
+}
+
+// lockedVersion returns the version apt.lock.json locks the package name
+// at in stage, which must be the same for every architecture the lock
+// names: it is what the image must ship.
+func lockedVersion(tb testing.TB, stage, name string) string {
+	tb.Helper()
+	data, err := os.ReadFile("../../apt.lock.json")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var lock struct {
+		Stages map[string]map[string]json.RawMessage `json:"stages"`
+	}
+	if err = json.Unmarshal(data, &lock); err != nil {
+		tb.Fatalf("apt.lock.json is no JSON: %v", err)
+	}
+	st, ok := lock.Stages[stage]
+	if !ok {
+		tb.Fatalf("apt.lock.json has no stage %s", stage)
+	}
+	versions := map[string]string{} // architecture to version
+	for arch, raw := range st {
+		if arch == "inputs" {
+			continue
+		}
+		var list []struct {
+			Package string `json:"package"`
+		}
+		if err = json.Unmarshal(raw, &list); err != nil {
+			tb.Fatalf("apt.lock.json stage %s, %s: %v", stage, arch, err)
+		}
+		for _, p := range list {
+			if n, v, _ := strings.Cut(p.Package, "="); n == name {
+				versions[arch] = v
+			}
+		}
+	}
+	if len(versions) == 0 {
+		tb.Fatalf("apt.lock.json stage %s locks no %s", stage, name)
+	}
+	distinct := slices.Compact(slices.Sorted(maps.Values(versions)))
+	if len(distinct) != 1 {
+		tb.Fatalf("apt.lock.json stage %s locks %s at different versions: %v", stage, name, versions)
+	}
+	return distinct[0]
 }
 
 // lines are text's lines that are not empty.

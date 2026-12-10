@@ -567,8 +567,9 @@ gh variable set SEERR_AUTOMERGE --body disabled
   TestDockerStop ./test/acceptance/`.
 - `just lint` runs every lint gate: the Go code and its tests,
   `test/upstream` among them, ShellCheck and shfmt, hadolint and
-  `docker build --check`, REUSE, the workflows, and the check of the pnpm
-  pin and the Node bound. It needs the network, and a running Docker
+  `docker build --check`, REUSE, the workflows, the check of the pnpm
+  pin and the Node bound, and the check that `apt.lock.json` is
+  `apt.toml`'s. It needs the network, and a running Docker
   daemon logged in to dhi.io.
 - `go run ./cmd/divbast-pins` writes the pnpm pin and
   `renovate-bounds.json` from Seerr's `package.json` at `SEERR_COMMIT`;

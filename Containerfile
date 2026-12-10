@@ -33,21 +33,20 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # The tools every Seerr stage below uses, on Docker Hardened Images' Node,
 # at a major Seerr's package.json admits in engines.node, which
 # test/upstream checks; Renovate holds it there, through
-# renovate-bounds.json. The packages come from
-# DHI's own repository alone: Debian's sources are deleted first, so apt
-# takes nothing DHI does not build, and fails on anything it lacks rather
-# than falling back. Each package is pinned, one name=version a line, to
-# DHI's build, which Renovate's deb manager reads; DHI deletes a
-# superseded build, so a pin can fail the build until Renovate's PR moves
-# it. python3, make, g++ and pkgconf are what node-gyp builds the native
-# modules with; libsqlite3-dev is the SQLite sqlite3 builds against.
-# nodejs-<major>-dev holds the headers of the image's own Node, so
-# node-gyp downloads none. It is the one package not pinned on a line of
-# its own: its name and version are read from the image, its Node's major
-# from node --version and the release of that major's nodejs-<major>
-# package, which DHI publishes with it, so the digest that pins the image
-# pins the headers too, and a new Node major needs no rename. The build
-# checks the headers installed are that release.
+# renovate-bounds.json. The packages come from DHI's own repository
+# alone: Debian's sources are deleted first, so apt takes nothing DHI does
+# not build, and fails on anything it lacks rather than falling back. They
+# are apt.toml's toolchain stage, installed by ci's apt-locked at exactly
+# the builds apt.lock.json locks for the architecture, every dependency
+# included, and nothing more: divbast-apt-lock resolves the lock, and
+# Renovate moves apt.toml and regenerates it. python3, make, g++ and
+# pkgconf are what node-gyp builds the native modules with; libsqlite3-dev
+# is the SQLite sqlite3 builds against. nodejs-<major>-dev holds the
+# headers of the image's own Node, so node-gyp downloads none. Its version
+# is not pinned in apt.toml: match_installed gives it the version of the
+# image's own nodejs-<major> package, which DHI publishes with it, so the
+# digest that pins the image pins the headers too. The build checks the
+# headers installed are that release.
 #
 # pnpm is run by the image's Node from its unpacked tarball, checked first
 # against PNPM_SHA512 with sha512sum: ADD's own --checksum compares only a
@@ -57,6 +56,11 @@ FROM ${RUNTIME_IMAGE} AS runtime
 FROM dhi.io/node:22.23.5-debian13-dev@sha256:ef2bc6cab8550dbb88018edabebcd27cd0a459c2397c7a93993f82a19615b9fd AS toolchain
 ARG PNPM_VERSION
 ARG PNPM_SHA512
+ARG TARGETARCH
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci share/apt-lock/apt-locked /usr/local/bin/
+COPY apt.lock.json /tmp/
 ADD https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz /tmp/pnpm.tgz
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN rm /etc/apt/sources.list.d/debian.sources \
@@ -71,14 +75,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         echo "ERROR: the image's node is ${nodever}, and its nodejs-${major} package ${node}" >&2; \
         exit 1; \
     fi \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-        g++=4:14.2.0-1+deb13u0+dhi0 \
-        libsqlite3-dev=3.46.1-7+deb13u2+dhi6 \
-        make=4.4.1-2+deb13u0+dhi1 \
-        "nodejs-${major}-dev=${node}" \
-        pkgconf=1.8.1-4+deb13u0+dhi1 \
-        python3=3.13.5-1+deb13u0+dhi0 \
+    && apt-locked install toolchain \
     && rm -rf /var/lib/apt/lists/* \
     && headers=$(dpkg-query --show --showformat='${Version}' "nodejs-${major}-dev") \
     && if [[ "${node}" != "${headers}" ]]; then \
@@ -116,7 +113,8 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
 
 # The one system library the runtime needs beyond its own: DHI's
 # libsqlite3-0, which sqlite3 is built against and links. It is a pinned
-# .deb, unpacked into /out, as Bazarr's and Calibre's runtime libraries
+# .deb, locked by apt.toml's runtimelibs stage and downloaded by ci's
+# apt-locked, unpacked into /out, as Bazarr's and Calibre's runtime libraries
 # are: a runtime has no dpkg to install it, so its control file goes to
 # /var/lib/dpkg/status.d/libsqlite3-0, as DHI lists the runtime's own
 # packages there, and the scanners read it. apt-get check then proves its
@@ -130,14 +128,12 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
 # carrier, and the zlib and zstd the carrier's libraries need come with
 # the runtime.
 FROM toolchain AS runtimelibs
+ARG TARGETARCH
 COPY --from=runtime /var/lib/dpkg/status.d /runtime/var/lib/dpkg/status.d
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /tmp/debs
-RUN apt-get update; \
+RUN apt-locked download runtimelibs /tmp/debs; \
     install -d /out/var/lib/dpkg/status.d; \
-    apt-get download \
-        libsqlite3-0=3.46.1-7+deb13u2+dhi6 \
-        ; \
     for deb in /tmp/debs/*.deb; do \
         name=$(dpkg-deb -f "${deb}" Package); \
         if [[ -e "/runtime/var/lib/dpkg/status.d/${name}" ]]; then \
@@ -158,7 +154,7 @@ RUN apt-get update; \
     status /runtime/var/lib/dpkg/status.d/* /out/var/lib/dpkg/status.d/* >/tmp/status; \
     if ! apt-get check -o Dir::State::status=/tmp/status >/tmp/check 2>&1 && ! cmp -s /tmp/before /tmp/check; then \
         cat /tmp/check >&2; \
-        echo "ERROR: a runtime package needs one the Containerfile does not download: add it to the list above" >&2; \
+        echo "ERROR: a runtime package needs one apt.lock.json does not download: add it to the runtimelibs stage of apt.toml and regenerate the lock" >&2; \
         exit 1; \
     fi; \
     built=$(dpkg-query --show --showformat='${Version}' libsqlite3-0); \

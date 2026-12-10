@@ -124,8 +124,18 @@ on arm64, under Docker and rootless Podman:
 - **Every stage is a Docker Hardened Image, by digest**, verified by
   `divbast-verify-images` before anything builds, and every apt package a
   stage installs is DHI's: the toolchain stage deletes Debian's sources
-  first. Each package is pinned `name=version`, one a line, which
-  Renovate's regex manager reads
+  first. The packages are `apt.toml`'s roots, `name=version`, per stage;
+  divbast/ci's `divbast-apt-lock` resolves them for amd64 and arm64 into
+  `apt.lock.json`, every dependency at its exact build and with its
+  `.deb`'s sha256, and each stage installs or downloads exactly that list
+  with ci's `apt-locked`, from the build context `divbast-ci`. The
+  headers package `nodejs-22-dev` has no version in `apt.toml`:
+  `match_installed` takes it from the `-dev` image's own `nodejs-22`, and
+  the build still checks the two are one release. The runtime's own
+  `ca-certificates` names `openssl` and `debconf`, which it does not ship:
+  the `runtimelibs` stage's `allow_unmet` counts those two as installed
+  while the lock is resolved, as its `apt-get check` already accepts.
+  `just lint` runs `divbast-apt-lock -check`
 - **Seerr is fetched by commit**, and the tag `v${SEERR_VERSION}`,
   peeled, must still name it. Seerr's tags are lightweight and its
   commits unsigned. `SEERR_VERSION` and `SEERR_COMMIT` stay adjacent and
@@ -268,7 +278,14 @@ input and merges it once every check passes, while `SEERR_AUTOMERGE` is
   `-dev` image;
 - the libvips carrier's digest, no hold;
 - the build stages' DHI packages, `libsqlite3-0` among them, in one
-  group;
+  group, `DHI build packages`, from divbast/renovate-config's manager over
+  `apt.toml`;
+- DHI's index date in `apt.toml`, at most daily. Every change to
+  `apt.toml`, this and the images' included, runs
+  `go run ./cmd/divbast-ci-checkout` and
+  `go -C .ci run ./cmd/divbast-apt-lock -C ..`, so `apt.lock.json` moves
+  in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
+  copy of ci's, which `go-lint` checks;
 - the probe stage's DHI Go image, `mise.toml`, the workflows' ci pin;
 - the suite's PostgreSQL, `test/acceptance/testdata/images.Dockerfile`,
   held below 19, the major Seerr's `compose.postgres.yaml` runs at the
@@ -358,6 +375,8 @@ pins where an update must show: RED before the change, GREEN after.
   `divbast-scan` over it and the published `:latest`
 - `go run ./cmd/divbast-pins`: the pnpm pin and `renovate-bounds.json`
   from Seerr's `package.json`
+- `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
+  `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
 
 ## Code quality
