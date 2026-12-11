@@ -25,6 +25,7 @@
 #     which the design must rule on first.
 # On success it prints the three modules, and exits 0.
 set -euo pipefail
+shopt -s inherit_errexit
 export LC_ALL=C
 
 FAILED=0

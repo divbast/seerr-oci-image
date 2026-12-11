@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The Debian packages the Containerfile's build stages install or download
+# from Docker Hardened Images' own repository, each the root of a stage, as
+# name=version. divbast/ci's divbast-apt-lock resolves every stage, for
+# amd64 and arm64, into apt.lock.json, each package at its exact build and
+# with its .deb's sha256, and each stage installs or downloads exactly
+# that list with ci's apt-locked. After any change here, run
+# `go -C .ci run ./cmd/divbast-apt-lock -C ..` with DHI_USERNAME and
+# DHI_TOKEN set; `just lint` fails until the lock is apt.toml's. Renovate
+# moves the roots, the images and the index date, and regenerates the lock
+# in the same pull request. Each image must be its stage's FROM.
+
+[index]
+url = "https://dhi.io/deb/debian/main"
+suite = "trixie"
+date = "20261210121254"
+
+# What node-gyp builds the native modules with, and the SQLite sqlite3
+# builds against. nodejs-22-dev holds the headers of the image's own Node:
+# match_installed gives it the exact version of the nodejs-22 the image has
+# installed, so the headers are those of the Node that loads the modules,
+# and a new Node major needs only the name moved with the image.
+[[stage]]
+name = "toolchain"
+image = "dhi.io/node:22.23.5-debian13-dev@sha256:ef2bc6cab8550dbb88018edabebcd27cd0a459c2397c7a93993f82a19615b9fd"
+kind = "install"
+match_installed = ["nodejs-22-dev:nodejs-22"]
+packages = [
+  "g++=4:14.2.0-1+deb13u0+dhi0",
+  "libsqlite3-dev=3.46.1-7+deb13u2+dhi6",
+  "make=4.4.1-2+deb13u0+dhi1",
+  "pkgconf=1.8.1-4+deb13u0+dhi1",
+  "python3=3.13.5-1+deb13u0+dhi0",
+]
+
+# The one system library the runtime needs beyond its own, libsqlite3-0,
+# resolved against the runtime's installed packages, since the runtimelibs
+# stage unpacks it into it. It must be the build the toolchain's
+# libsqlite3-dev came with. The runtime's own ca-certificates names openssl
+# and debconf, which it does not ship, so apt would refuse every package
+# here: allow_unmet counts those two as installed, the exception the
+# stage's apt-get check already allows, which compares the runtime's
+# failures before and after and accepts no new one.
+[[stage]]
+name = "runtimelibs"
+image = "dhi.io/node:22.23.5-debian13-dev@sha256:ef2bc6cab8550dbb88018edabebcd27cd0a459c2397c7a93993f82a19615b9fd"
+status_image = "dhi.io/node:22.23.5-debian13@sha256:ada4fa015d781be8258779c4dc8705c67894fed1c18ab3e33d615d3c14a40a45"
+kind = "download"
+allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl"]
+packages = ["libsqlite3-0=3.46.1-7+deb13u2+dhi6"]
