@@ -273,14 +273,14 @@ input and merges it once every check passes, while `SEERR_AUTOMERGE` is
   `v2.7.3-deprecated` never match), with the commit, 3-day hold, under
   the prefix `seerr:`, and `go run ./cmd/divbast-pins` as its post-upgrade
   task;
-- the DHI Node runtime and `-dev` images in one group, within
-  `renovate-bounds.json`'s majors, the headers package following the
-  `-dev` image;
+- the DHI Node runtime and `-dev` images, within `renovate-bounds.json`'s
+  majors, the headers package following the `-dev` image, in the group
+  `DHI images and packages`, with the build stages' DHI packages and the
+  index date below, since the images carry roots `apt.toml` pins;
 - the libvips carrier's digest, no hold;
-- the build stages' DHI packages, `libsqlite3-0` among them, in one
-  group, `DHI build packages`, from divbast/renovate-config's manager over
-  `apt.toml`;
-- DHI's index date in `apt.toml`, at most daily. Every change to
+- the build stages' DHI packages, `libsqlite3-0` among them, in that
+  group, from divbast/renovate-config's manager over `apt.toml`;
+- DHI's index date in `apt.toml`, at most daily, in that group. Every change to
   `apt.toml`, this and the images' included, runs
   `go run ./cmd/divbast-ci-checkout` and
   `go -C .ci run ./cmd/divbast-apt-lock -C ..`, so `apt.lock.json` moves
