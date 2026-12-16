@@ -265,7 +265,8 @@ the fixtures' (below). A pin that cannot be made to update cleanly is a
 stop, not a hand-moved exception.
 
 Renovate, through divbast/ci's `renovate.yml`, opens a PR for each new
-input and merges it once every check passes, while `SEERR_AUTOMERGE` is
+input and, once every check passes, adds it to main's merge queue, which
+tests it on top of main and merges it, while `SEERR_AUTOMERGE` is
 `enabled`:
 
 - Seerr's GitHub releases, stable only (`ignoreUnstable`, and a
