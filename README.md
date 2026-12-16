@@ -481,7 +481,7 @@ The licence notices of what libvips is built from are in
 
 ## The pipeline
 
-Every pull request and push to main runs divbast/ci's `app-check.yml`:
+Every pull request, and the merge queue before each merge, runs divbast/ci's `app-check.yml`:
 lint (the Go code, the Containerfile, the workflows, REUSE, and the pnpm
 pin against Seerr's), a build for amd64 and arm64 once every image the
 build starts from is verified, the acceptance suite under Docker and
@@ -513,8 +513,8 @@ names it.
 
 ## Dependency updates
 
-Renovate opens a pull request for each new input, and merges it once
-every check passes:
+Renovate opens a pull request for each new input, and, once every check passes, adds it to the
+merge queue of `main`, which tests it on top of `main` and merges it:
 
 - each stable Seerr release, with its commit, and never a pre-release;
 - the Node runtime and its `-dev` image, in one pull request; the build
