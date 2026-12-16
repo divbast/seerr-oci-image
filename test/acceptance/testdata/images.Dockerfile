@@ -12,4 +12,4 @@
 # run the image under test alone, and dhi.io refuses an anonymous pull;
 # docker.io's official images take one. It takes POSTGRES_USER,
 # POSTGRES_PASSWORD and POSTGRES_DB, and runs as any uid it is given.
-FROM docker.io/library/postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS postgres
+FROM docker.io/library/postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 AS postgres
