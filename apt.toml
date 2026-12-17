@@ -24,7 +24,7 @@ date = "20261217093424"
 # and a new Node major needs only the name moved with the image.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:cef178ef7d26fd9312a9a7a543de97744c7520f7a2820838afbfd7b65f81d0e3"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:ceb15dd2ebfdb7f572a2877fc9f31a188b3c9fa7fce3d5cc441093fcd7415be1"
 kind = "install"
 match_installed = ["nodejs-22-dev:nodejs-22"]
 packages = [
@@ -45,8 +45,8 @@ packages = [
 # failures before and after and accepts no new one.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:cef178ef7d26fd9312a9a7a543de97744c7520f7a2820838afbfd7b65f81d0e3"
-status_image = "dhi.io/node:22.24.0-debian13@sha256:09dcba4b401fec58f96186be123429b8cd7fd2b6ce8173a514d61fb74dbdcb98"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:ceb15dd2ebfdb7f572a2877fc9f31a188b3c9fa7fce3d5cc441093fcd7415be1"
+status_image = "dhi.io/node:22.24.0-debian13@sha256:f7e9f7a71867ae07d40249ac303aa6950945ba61efb4d8a89c4c99d047dfb440"
 kind = "download"
 allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl"]
 packages = ["libsqlite3-0=3.46.1-7+deb13u2+dhi7"]
