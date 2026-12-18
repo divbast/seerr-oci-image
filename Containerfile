@@ -53,7 +53,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # sha256, which the registry does not give. The image has no gzip, so
 # python3 unpacks it. Seerr's own scripts run pnpm by name, so
 # /usr/local/bin/pnpm links to it, which its first line runs with node.
-FROM dhi.io/node:22.24.0-debian13-dev@sha256:ceb15dd2ebfdb7f572a2877fc9f31a188b3c9fa7fce3d5cc441093fcd7415be1 AS toolchain
+FROM dhi.io/node:22.24.0-debian13-dev@sha256:8fc3162cd78e8bffc4c4ee2577779dd66e29c4dbaf614f7083daca3acfa02a91 AS toolchain
 ARG PNPM_VERSION
 ARG PNPM_SHA512
 ARG TARGETARCH
