@@ -8,7 +8,7 @@
       "arm64": [
         {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi8", "sha256": "08569a8b0a295934252d0eb134896a9cec399d6cc8dfd8f2bcea2453ecdc9a41"}
       ],
-      "inputs": "sha256:27b999c2853c7379e2c48224a7ff2bafb4bc2976a36f0217c161de9c38f559b8"
+      "inputs": "sha256:be3c69cfdc8b3b54718ccc8d46153a0e5afb848d9d3db573d2d8c082daa8eaf8"
     },
     "toolchain": {
       "amd64": [
@@ -134,7 +134,7 @@
         {"package": "rpcsvc-proto=1.4.3-1+deb13u0+dhi1", "sha256": "a9d9fe0b7f701184deef923a1bd5f975671f35c552f08fb973df631b040a87f2"},
         {"package": "tzdata=2026f-0+deb13u1+dhi0", "sha256": "d9f347e63ff2350334d067f8f2411882b67ffce789b9ddf7e188bb2a60c338a2"}
       ],
-      "inputs": "sha256:d2d813807617c266d43138a1e438cf76d974dd91ee30cef0c159762331403d82"
+      "inputs": "sha256:d764b9e7f294048db8f78a54a82ab8dcb90c17b90c053c8ef80d7a92fdd18f14"
     }
   }
 }
