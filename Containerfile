@@ -280,7 +280,7 @@ RUN --network=none COMMIT_TAG="${SEERR_COMMIT}" node /opt/pnpm/bin/pnpm.cjs buil
 #     build directory only the module is kept, and what node-gyp writes
 #     of node-addon-api outside it, under the package, is deleted.
 FROM build AS native
-COPY --from=ghcr.io/divbast/libvips:seerr@sha256:a4acd9c18344fcbcb08b9339d5b8edfb0684dc8d0b3ccd0c0f8b8558b3f05c8c / /opt/libvips/
+COPY --from=ghcr.io/divbast/libvips:seerr@sha256:449ccef6492a5bc51c5a194b0a039dbc317dbaf12767b273744e86b7b07aad2c / /opt/libvips/
 COPY build/check-libvips-version.sh /usr/local/bin/check-libvips-version
 COPY build/check-native.sh /usr/local/bin/check-native
 COPY build/check-sharp-links.sh /usr/local/bin/check-sharp-links
@@ -560,7 +560,7 @@ RUN --network=none files=$(find /out ! -type d -printf '%P\n'); \
 # HEALTHCHECK's probe. Static, on the standard library alone, from Docker
 # Hardened Images' Go, by digest. It carries Seerr's version. Only the
 # binary, and /config, empty, leave this stage.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:ce2101c7fba0ea14acfb058fb71429d0116d1b9ea847c5cec7dacc356584685f AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:96d806c2db501bfef331362e2e63e046978fe86702beae0024cf0b243eb03bbd AS probe
 ARG SEERR_VERSION
 WORKDIR /src
 # go.mod's replace names ./.ci, which the build context leaves out: the
