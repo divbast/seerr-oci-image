@@ -37,15 +37,6 @@
       }
     },
     {
-      "description": "DHI's Node runtime and -dev images move together, in the pull request of divbast/renovate-config's DHI images and packages group, with apt.toml's roots and index date: apt.toml names both images and pins roots that they also carry, so a new image can need a newer root and a newer root a newer image, and two pull requests that each moved one side would each fail until the other merged. One pull request moves both, majors included, and the lock is resolved once on the whole set. apt.toml's match_installed gives the toolchain the Node headers package of the -dev image's own Node, so a new major needs nothing else. renovate-bounds.json, which this file extends, holds them to the even Node majors engines.node admits at the pinned Seerr; no rule here may set their allowedVersions, as a later rule would replace that one.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["dhi.io/node"],
-      "groupName": "DHI images and packages",
-      "separateMajorMinor": false,
-      "separateMultipleMajor": false,
-      "commitMessagePrefix": "build:"
-    },
-    {
       "description": "The fixtures' builders pin what made the committed fixtures, which nothing in CI runs or builds: test/acceptance/testdata/carried-over/make-fixtures.sh pins upstream's Seerr image and Overseerr's by digest, and test/fixtures/Containerfile, which `just fixtures` builds, pins its DHI Go image by digest and its DHI packages by version. Those pins move only when the fixtures are made again, by hand, so Renovate proposes no update for anything in either folder. Renovate's dockerfile manager reads test/fixtures/Containerfile, as it reads every Containerfile; no manager reads a shell script today, and this keeps any later one off it.",
       "matchFileNames": ["test/acceptance/testdata/carried-over/**", "test/fixtures/**"],
       "enabled": false
