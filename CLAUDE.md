@@ -197,8 +197,8 @@ on arm64, under Docker and rootless Podman:
 - **The libvips carrier is `ghcr.io/divbast/libvips:seerr`, by digest**,
   in the one `COPY --from=` that names it. `divbast-verify-images` checks
   its attestation by native-tools' `build.yml` on main. Its digest moves
-  with **no age hold**, as every `ghcr.io/divbast/**` input does. The
-  image copies the carrier's **whole `/lib`**, every file and soname
+  by Renovate's dockerfile manager. The image copies the carrier's
+  **whole `/lib`**, every file and soname
   link but the `.pc` files, to `/usr/local/lib/libvips`: libvips links
   some of DHI's shared image libraries, which the carrier ships beside
   it, so never pick files from it. A change to what libvips is built
@@ -271,14 +271,14 @@ tests it on top of main and merges it, while `SEERR_AUTOMERGE` is
 
 - Seerr's GitHub releases, stable only (`ignoreUnstable`, and a
   versioning that reads `vX.Y.Z` alone, so `preview-*` and
-  `v2.7.3-deprecated` never match), with the commit, 3-day hold, under
+  `v2.7.3-deprecated` never match), with the commit, under
   the prefix `seerr:`, and `go run ./cmd/divbast-pins` as its post-upgrade
   task;
 - the DHI Node runtime and `-dev` images, within `renovate-bounds.json`'s
   majors, the headers package following the `-dev` image, in the group
   `DHI images and packages`, with the build stages' DHI packages and the
   index date below, since the images carry roots `apt.toml` pins;
-- the libvips carrier's digest, no hold;
+- the libvips carrier's digest;
 - the build stages' DHI packages, `libsqlite3-0` among them, in that
   group, from divbast/renovate-config's manager over `apt.toml`;
 - DHI's index date in `apt.toml`, at most daily, in that group. Every change to
