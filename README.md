@@ -520,12 +520,10 @@ passes, adds it to the merge queue of `main`, which tests it on top of
 - each stable Seerr release, with its commit, and never a pre-release;
 - the Node runtime and its `-dev` image, in one pull request; the build
   installs the Node headers package for the `-dev` image's own Node;
-- each new digest of `ghcr.io/divbast/libvips:seerr`, with no wait, as
-  divbast's own images have none;
+- each new digest of `ghcr.io/divbast/libvips:seerr`, which
+  divbast/native-tools publishes;
 - the packages the build stages install, in one pull request, and the
   Docker Hardened Images Go image the image's own command is built with.
-
-Outside code waits 3 days after its release before Renovate proposes it.
 
 pnpm moves only with Seerr. A pull request that moves Seerr runs
 `go run ./cmd/divbast-pins` too, which writes the pnpm release and its
