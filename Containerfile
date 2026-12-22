@@ -563,8 +563,8 @@ RUN --network=none files=$(find /out ! -type d -printf '%P\n'); \
 FROM dhi.io/golang:1.27.5-debian13-dev@sha256:77ec03a51bbf0b91b84ed3ded42b5baa3ce6943443db173c102217c4c84387cf AS probe
 ARG SEERR_VERSION
 WORKDIR /src
-# go.mod's replace names ./.ci, which the build context leaves out: the
-# command imports nothing from divbast/ci, so Go never looks for it
+# The root module needs nothing from divbast/ci: the acceptance suite,
+# which does, is the test module's, which the build never reads
 COPY go.mod ./
 COPY cmd/divbast-seerr/ cmd/divbast-seerr/
 COPY internal/supervise/ internal/supervise/

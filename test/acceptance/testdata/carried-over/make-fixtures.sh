@@ -91,7 +91,7 @@ docker network create --internal "${run}" >/dev/null
 # The fakes, in upstream's image, which can run any static binary: only
 # the fake Jellyfin is asked anything
 arch=$(docker image inspect --format '{{.Architecture}}' "${SEERR}")
-CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go -C "${root}" build -trimpath -o "${work}/bin/fakes" ./test/acceptance/fakes
+CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go -C "${root}/test" build -trimpath -o "${work}/bin/fakes" ./acceptance/fakes
 docker run -d --name "${run}-fakes" --network "${run}" --network-alias jellyfin \
 	--sysctl net.ipv4.ip_unprivileged_port_start=0 -v "${work}/bin:/fakes:ro" \
 	-e FAKES_DIR=/tmp -e FAKES_JELLYFIN_USER=admin -e FAKES_JELLYFIN_PASSWORD=carried-over-jellyfin \
