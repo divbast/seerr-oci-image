@@ -8,7 +8,7 @@
       "arm64": [
         {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi9", "sha256": "615cb02c73c1abdca3738f416356d3563e50481acfe73328944411fa0d36a44d"}
       ],
-      "inputs": "sha256:ecf28a4043637048b446606e2b47a81676a6a12f653c7ea1e939e96b403b0a8d"
+      "inputs": "sha256:ea1156e1a37fd737fc35222d932bf8d45af5173620a6976674e270300ee77323"
     },
     "toolchain": {
       "amd64": [
@@ -54,7 +54,6 @@
         {"package": "libquadmath0=14.2.0-19+deb13u0+dhi9", "sha256": "0cd510fbe5287b50385c3f0158db406136426b49a753f2cf4c511ef92b908fdf"},
         {"package": "libreadline8t64=8.2-6+deb13u0+dhi2", "sha256": "65d5392431ac4d8d76197316154faa2fe7552ea5553b4fbee1a25022bfd9556f"},
         {"package": "libsframe1=2.44-3+deb13u0+dhi10", "sha256": "e07fca5211a1dcf9018b4586615df8d81c39a8d144bb50fbb0dee24f5e9db87b"},
-        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi9", "sha256": "58c42c833a3ff981cc0df1ac720f52bfb19b44f86aa72b51fd07604f3ab51a4a"},
         {"package": "libsqlite3-dev=3.46.1-7+deb13u2+dhi9", "sha256": "e610e5457ec07c99317d0912b83235aab1911b5c1424e8247d85ca763fa705c3"},
         {"package": "libstdc++-14-dev=14.2.0-19+deb13u0+dhi9", "sha256": "71c3c7c42f08be278d26ed9c607fce93f03d89805627e2c6f13257825550fe39"},
         {"package": "libtsan2=14.2.0-19+deb13u0+dhi9", "sha256": "bd82bcdfddf155c858fcaaa38ec9b3a77b7dcbf655531bd3fba6219ff3352a12"},
@@ -116,7 +115,6 @@
         {"package": "libpython3.13-stdlib=3.13.5-2+deb13u4+dhi0", "sha256": "ed6403a914bf3d6bafdce6e448a094890a6de899aafe95f63041a26e91144b71"},
         {"package": "libreadline8t64=8.2-6+deb13u0+dhi2", "sha256": "6db01b858d868046b7c5eeb218b9479aac37ab03f52a949800b87cb63d6f2da4"},
         {"package": "libsframe1=2.44-3+deb13u0+dhi10", "sha256": "c3e3ae821d63ef09ca69d84cc37c92eb5a0c0b42c50bc6c15711fb6035838923"},
-        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi9", "sha256": "615cb02c73c1abdca3738f416356d3563e50481acfe73328944411fa0d36a44d"},
         {"package": "libsqlite3-dev=3.46.1-7+deb13u2+dhi9", "sha256": "512f407e69ffa1e8ed2ac08b435465333bc8e4694e619fe25741a4d85ff4e3bd"},
         {"package": "libstdc++-14-dev=14.2.0-19+deb13u0+dhi9", "sha256": "cba0b05e9ccfbcbf67528d6b513198c64c1889275d99603b9da96c24667d07d6"},
         {"package": "libtsan2=14.2.0-19+deb13u0+dhi9", "sha256": "88008e780d2cbb54529c5f6906ae9183efaa5b5100790d8a9ee029027c72bf87"},
@@ -136,7 +134,7 @@
         {"package": "rpcsvc-proto=1.4.3-1+deb13u0+dhi1", "sha256": "a9d9fe0b7f701184deef923a1bd5f975671f35c552f08fb973df631b040a87f2"},
         {"package": "tzdata=2026f-0+deb13u1+dhi0", "sha256": "d9f347e63ff2350334d067f8f2411882b67ffce789b9ddf7e188bb2a60c338a2"}
       ],
-      "inputs": "sha256:42ae28c88b3019fb38d5ac5f1924c2deec615769e8ee7c33c1cbaedff087fd8e"
+      "inputs": "sha256:fde2c3212e86f5b25f462fd300c26ef4b98e2b1309b1bebc42c2ed8b8a293abc"
     }
   }
 }
