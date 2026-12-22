@@ -15,7 +15,7 @@
 [index]
 url = "https://dhi.io/deb/debian/main"
 suite = "trixie"
-date = "20261221000000"
+date = "20261222000000"
 
 # What node-gyp builds the native modules with, and the SQLite sqlite3
 # builds against. nodejs-22-dev holds the headers of the image's own Node:
@@ -29,7 +29,7 @@ kind = "install"
 match_installed = ["nodejs-22-dev:nodejs-22"]
 packages = [
   "g++=4:14.2.0-1+deb13u0+dhi0",
-  "libsqlite3-dev=3.46.1-7+deb13u2+dhi8",
+  "libsqlite3-dev=3.46.1-7+deb13u2+dhi9",
   "make=4.4.1-2+deb13u0+dhi1",
   "pkgconf=1.8.1-4+deb13u0+dhi1",
   "python3=3.13.5-1+deb13u0+dhi0",
@@ -49,4 +49,4 @@ image = "dhi.io/node:22.24.0-debian13-dev@sha256:6d80aca54af7bffbe7662ad91a8bf30
 status_image = "dhi.io/node:22.24.0-debian13@sha256:f7e9f7a71867ae07d40249ac303aa6950945ba61efb4d8a89c4c99d047dfb440"
 kind = "download"
 allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl"]
-packages = ["libsqlite3-0=3.46.1-7+deb13u2+dhi8"]
+packages = ["libsqlite3-0=3.46.1-7+deb13u2+dhi9"]
