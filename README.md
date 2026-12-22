@@ -562,10 +562,16 @@ gh variable set SEERR_AUTOMERGE --body disabled
   login.
 - `just acceptance` runs the acceptance suite against that image, and
   `just test` builds, then runs it. One test alone:
-  `ENGINE=docker IMAGE=localhost/seerr:dev mise exec -- go test -run
-  TestDockerStop ./test/acceptance/`.
-- `just lint` runs every lint gate: the Go code and its tests,
-  `test/upstream` among them, ShellCheck and shfmt, hadolint and
+  `ENGINE=docker IMAGE=localhost/seerr:dev mise exec -- go -C test test
+  -run TestDockerStop ./acceptance/`.
+- The Go code is two modules. The root module is the image's own code,
+  and needs nothing from divbast/ci, so Renovate updates it in a clone
+  that has no `.ci`. `test` is the acceptance suite and `test/upstream`:
+  it imports divbast/ci's harness from `.ci` and the root module from
+  `..`. After each Go update of the root module, Renovate runs
+  `go -C test mod tidy`, which brings `test` up to the root's versions.
+- `just lint` runs every lint gate: the Go code of both modules and its
+  tests, `test/upstream` among them, ShellCheck and shfmt, hadolint and
   `docker build --check`, REUSE, the workflows, the check of the pnpm
   pin and the Node bound, and the check that `apt.lock.json` is
   `apt.toml`'s. It needs the network, and a running Docker

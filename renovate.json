@@ -5,6 +5,8 @@
     "github>divbast/renovate-config:app",
     "github>divbast/seerr-oci-image//renovate-bounds"
   ],
+  "description": "ignorePaths replaces the presets' list, since Renovate does not merge the option, so it is that list with test/go.mod added. test/go.mod replaces github.com/divbast/ci with ../.ci, the checkout just setup makes. Renovate's clone has no .ci, so Go cannot load the module there and Renovate leaves it alone. It is kept tidy instead by the rules below for the root go.mod and for divbast/ci. test/acceptance/testdata/images.Dockerfile, the PostgreSQL image the suite runs, is still read, and Renovate moves it.",
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**", "**/__tests__/**", "**/__fixtures__/**", "**/.mise/locks/**", "**/.config/mise/locks/**", "test/go.mod"],
   "customManagers": [
     {
       "customType": "regex",
@@ -46,6 +48,28 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["docker.io/library/postgres"],
       "allowedVersions": "<19"
+    },
+    {
+      "description": "The test module builds on divbast/ci's harness from .ci, so a new release of ci can need a newer Go or modules of its own there. The pull request that moves ci's pins runs go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its new commit into .ci, then go -C test mod tidy, which writes them to test/go.mod and test/go.sum, both of which ci's Renovate allows.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["divbast/ci"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C test mod tidy"],
+        "fileFilters": ["test/go.mod", "test/go.sum"],
+        "executionMode": "branch",
+        "installTools": { "golang": {} }
+      }
+    },
+    {
+      "description": "The test module follows the root module: after a Go update of the root module, go run ./cmd/divbast-ci-checkout puts divbast/ci into .ci, which the test module replaces divbast/ci with, then go -C test mod tidy raises the go line, and each module both modules require, to at least the root's, as the test module reads the root's go.mod through its replace of ../, so just lint's go mod tidy -diff passes in both modules. ci's Renovate allows both, and the pull request commits test/go.mod and test/go.sum with the update.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["go.mod"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C test mod tidy"],
+        "fileFilters": ["test/go.mod", "test/go.sum"],
+        "executionMode": "branch",
+        "installTools": { "golang": {} }
+      }
     }
   ]
 }

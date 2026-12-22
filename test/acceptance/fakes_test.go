@@ -16,8 +16,8 @@ import (
 // fakesPackage is the fakes' main package, which the harness builds,
 // static, for the image's architecture, and mounts beside its probe, so
 // that a container of the image under test runs it: CI's test jobs pull
-// nothing they are not given.
-const fakesPackage = "./test/acceptance/fakes"
+// nothing they are not given. The path is from the test module's root.
+const fakesPackage = "./acceptance/fakes"
 
 // fakesReady is what the fakes print once their certificates are written
 // and every server listens.

@@ -197,14 +197,13 @@ on arm64, under Docker and rootless Podman:
 - **The libvips carrier is `ghcr.io/divbast/libvips:seerr`, by digest**,
   in the one `COPY --from=` that names it. `divbast-verify-images` checks
   its attestation by native-tools' `build.yml` on main. Its digest moves
-  by Renovate's dockerfile manager. The image copies the carrier's
-  **whole `/lib`**, every file and soname
-  link but the `.pc` files, to `/usr/local/lib/libvips`: libvips links
-  some of DHI's shared image libraries, which the carrier ships beside
-  it, so never pick files from it. A change to what libvips is built
-  with is native-tools'. The carrier's notices go to
-  `/usr/local/share/doc/libvips`, and its SBOM components into the
-  image's
+  by Renovate's dockerfile manager. The image copies the carrier's **whole
+  `/lib`**, every file and soname link but the `.pc` files, to
+  `/usr/local/lib/libvips`: libvips links some of DHI's shared image
+  libraries, which the carrier ships beside it, so never pick files from
+  it. A change to what libvips is built with is native-tools'. The
+  carrier's notices go to `/usr/local/share/doc/libvips`, and its SBOM
+  components into the image's
 - **The runtime tree is pruned as upstream's image is**: `pnpm prune
   --prod` offline, then upstream's own exclude list, what upstream's
   `.dockerignore` keeps out (`TestDockerignoreDropped` fails when that
@@ -287,7 +286,8 @@ tests it on top of main and merges it, while `SEERR_AUTOMERGE` is
   `go -C .ci run ./cmd/divbast-apt-lock -C ..`, so `apt.lock.json` moves
   in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
   copy of ci's, which `go-lint` checks;
-- the probe stage's DHI Go image, `mise.toml`, the workflows' ci pin;
+- the probe stage's DHI Go image, `mise.toml`, the workflows' ci pin,
+  whose PR runs `go -C test mod tidy` too (below, "Two Go modules");
 - the suite's PostgreSQL, `test/acceptance/testdata/images.Dockerfile`,
   held below 19, the major Seerr's `compose.postgres.yaml` runs at the
   pinned release: lift it when a stable Seerr moves that file.
@@ -305,14 +305,15 @@ pins where an update must show: RED before the change, GREEN after.
 
 ## The acceptance suite and its fixtures
 
-- **The suite is Go, on divbast/ci's harness**, in `test/acceptance`,
-  one topic per file. Every Seerr runs under `harness.Contract("16m")`,
-  the exact confinement the contract claims, but `TestRunsWithoutTmp`'s,
-  with no tmpfs, and the refusals that need another `/config`; each on a
-  network made `internal`, with no route out and no published port:
-  requests go from inside, through the image's own Node. The API
-  key, session cookies and every password a test makes are hidden from
-  all output by the test's redactor, before anything is printed
+- **The suite is Go, on divbast/ci's harness**, in `test/acceptance`, one
+  topic per file, in the `test` module (below). Every Seerr runs under
+  `harness.Contract("16m")`, the exact confinement the contract claims,
+  but `TestRunsWithoutTmp`'s, with no tmpfs, and the refusals that need
+  another `/config`; each on a network made `internal`, with no route out
+  and no published port: requests go from inside, through the image's own
+  Node. The API key, session cookies and every password a test makes are
+  hidden from all output by the test's redactor, before anything is
+  printed
 - **The fakes are one static Go binary**, `test/acceptance/fakes`, on the
   standard library alone, built through the harness's probe build and run
   from the image under test, under the contract, since CI's test jobs
@@ -341,9 +342,9 @@ pins where an update must show: RED before the change, GREEN after.
   pins upstream's Seerr image and Overseerr's by digest. They record what
   made the committed files, which nothing in CI runs or builds, and move
   only when the fixtures are made again, by hand. A disabled packageRule
-  over both folders keeps Renovate off them; it is a packageRule, never
-  `ignorePaths`, which would replace divbast/renovate-config's list
-  instead of adding to it
+  over both folders keeps Renovate off them; it is a packageRule, not an
+  `ignorePaths` entry, so Renovate still reads the Containerfile and
+  lists its pins
 
 ## Where the shared parts live
 
@@ -366,10 +367,10 @@ pins where an update must show: RED before the change, GREEN after.
   does, with `DHI_USERNAME` and `DHI_TOKEN` set
 - `just acceptance`, `just test`: the suite, under `ENGINE`, through
   `divbast-testcount`. One test:
-  `ENGINE=docker IMAGE=localhost/seerr:dev mise exec -- go test -run
-  TestDockerStop ./test/acceptance/`
-- `just lint`: every lint gate, `test/upstream`, and `divbast-pins
-  -check`. Needs the network, and Docker logged in to dhi.io, for
+  `ENGINE=docker IMAGE=localhost/seerr:dev mise exec -- go -C test test
+  -run TestDockerStop ./acceptance/`
+- `just lint`: every lint gate, both Go modules, `test/upstream`, and
+  `divbast-pins -check`. Needs the network, and Docker logged in to dhi.io, for
   `docker build --check`
 - `just fixtures`: the image fixtures again, by hand
 - `just archive`, `just scan`: the image as an OCI archive, then
@@ -388,6 +389,17 @@ pins where an update must show: RED before the change, GREEN after.
   standard library alone. A check inside a Containerfile stage stays
   bash, under ShellCheck `enable=all`, shfmt and `set -euo pipefail`,
   with a Go test that runs it against fixtures
+- **Two Go modules.** The root module is the image's own code, `build`,
+  `cmd/divbast-pins` and `cmd/divbast-ci-checkout`, and **never imports
+  divbast/ci**, so Renovate, whose clone has no `.ci`, can update it.
+  `test/go.mod` is everything under `test/`: it replaces divbast/ci with
+  `../.ci` and the root module with `../`, whose `internal/supervise` the
+  suite imports. Code that imports divbast/ci goes under `test/`.
+  `renovate.json` lists `test/go.mod` in `ignorePaths` (the presets' list
+  restated), and after each Go update of the root module, and each move of
+  ci's pin, runs `go run ./cmd/divbast-ci-checkout` then
+  `go -C test mod tidy`. ci's `go-lint`, `go-test` and `acceptance` cover
+  both modules
 - A test that has never failed proves nothing: when adding one, break what
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is
