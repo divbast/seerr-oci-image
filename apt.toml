@@ -24,7 +24,7 @@ date = "20261225000000"
 # and a new Node major needs only the name moved with the image.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:1bc3eb72860ef54341d32593629dfdb34ccc98f35339bb6025ea8530deb13784"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:74805034d20d4ab869b051b353e8bba04313421c59406a4ab0c7901413f7c29b"
 kind = "install"
 match_installed = ["nodejs-22-dev:nodejs-22"]
 packages = [
@@ -45,7 +45,7 @@ packages = [
 # failures before and after and accepts no new one.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:1bc3eb72860ef54341d32593629dfdb34ccc98f35339bb6025ea8530deb13784"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:74805034d20d4ab869b051b353e8bba04313421c59406a4ab0c7901413f7c29b"
 status_image = "dhi.io/node:22.24.0-debian13@sha256:2ac174d23a1a3a804c2f1dd82ef87a291259f4162a584346d2c436f73960c05f"
 kind = "download"
 allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl"]
