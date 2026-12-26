@@ -12,26 +12,20 @@
 package upstream
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/divbast/seerr-oci-image/internal/seerrsrc"
 )
 
 // containerfile is the Containerfile, from this package's directory.
 const containerfile = "../../Containerfile"
-
-// fetchWithin bounds one file's download, retries included.
-const fetchWithin = 2 * time.Minute
 
 // builtByUpstream is every package pnpm.onlyBuiltDependencies lets run an
 // install script at v3.5.2: those the build either builds from source
@@ -53,9 +47,6 @@ var (
 
 // pnpmfiles are the hook files pnpm loads from a project's root.
 var pnpmfiles = []string{".pnpmfile.cjs", ".pnpmfile.mjs"}
-
-// errNotFound is a 404 from GitHub: the file is not at that commit.
-var errNotFound = errors.New("not found")
 
 // read returns the Containerfile's text.
 func read(t *testing.T) string {
@@ -109,68 +100,19 @@ func readPackageJSON(t *testing.T) packageJSON {
 }
 
 // upstreamFile returns path as Seerr has it at the commit the Containerfile
-// pins, from GitHub's raw file service, with three tries, or errNotFound
-// when the commit has no such file.
+// pins, or seerrsrc.ErrNotFound when the commit has no such file. Any other
+// failure fails the test.
 func upstreamFile(t *testing.T, path string) (string, error) {
 	t.Helper()
 
 	commit := capture(t, commitARG, "the Containerfile", read(t), "ARG SEERR_COMMIT")
-	url := "https://raw.githubusercontent.com/seerr-team/seerr/" + commit + "/" + path
 
-	ctx, cancel := context.WithTimeout(t.Context(), fetchWithin)
-	defer cancel()
-
-	var last error
-
-	for try := range 3 {
-		if try > 0 {
-			select {
-			case <-ctx.Done():
-				t.Fatalf("%s: %v", url, ctx.Err())
-			case <-time.After(time.Duration(try) * 5 * time.Second):
-			}
-		}
-
-		body, err := get(ctx, url)
-		if err == nil || errors.Is(err, errNotFound) {
-			return body, err
-		}
-
-		last = err
+	body, err := seerrsrc.GitHub().File(t.Context(), commit, path)
+	if err != nil && !errors.Is(err, seerrsrc.ErrNotFound) {
+		t.Fatal(err)
 	}
 
-	t.Fatalf("%s: %v", url, last)
-
-	return "", nil
-}
-
-// get downloads url, and fails on any status but 200.
-func get(ctx context.Context, url string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
-	if err != nil {
-		return "", err
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode == http.StatusNotFound {
-		return "", errNotFound
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("status %s", resp.Status)
-	}
-
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return "", err
-	}
-
-	return string(b), nil
+	return string(body), err
 }
 
 // version is a release's three numbers.
@@ -288,7 +230,7 @@ func TestNoNewLifecycleNeeds(t *testing.T) {
 	}
 
 	for _, name := range pnpmfiles {
-		if _, err := upstreamFile(t, name); !errors.Is(err, errNotFound) {
+		if _, err := upstreamFile(t, name); !errors.Is(err, seerrsrc.ErrNotFound) {
 			t.Errorf("Seerr now has %s, whose hooks pnpm runs unless told not to: read it, check the build's --ignore-pnpmfile leaves nothing it needs undone, then let it through here", name)
 		}
 	}

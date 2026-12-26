@@ -334,7 +334,9 @@ pins where an update must show: RED before the change, GREEN after.
   never passes a check that a line is absent
 - **`test/upstream`** runs at lint time, not against an image: it reads
   `package.json`, `pnpm-workspace.yaml`, `.pnpmfile.cjs`, `.npmrc` and
-  `.dockerignore` from GitHub at `SEERR_COMMIT`
+  `.dockerignore` from GitHub at `SEERR_COMMIT`, through
+  `internal/seerrsrc`, as `divbast-pins` does: from the raw file service,
+  or, when that fails three times, the API, which needs `GITHUB_TOKEN`
 - **The fixtures are committed, and their pins never move on their
   own.** `test/fixtures/Containerfile`, which `just fixtures` builds into
   `test/fixtures/images`, never on the host, pins its DHI Go image and
