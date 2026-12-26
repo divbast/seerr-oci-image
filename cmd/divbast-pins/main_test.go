@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/divbast/seerr-oci-image/internal/seerrsrc"
 )
 
 const (
@@ -42,7 +44,7 @@ func stub(t *testing.T, packageJSON, integ string) sources {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return sources{raw: srv.URL + "/seerr", registry: srv.URL + "/registry"}
+	return sources{seerr: seerrsrc.Repository{Raw: srv.URL + "/seerr"}, registry: srv.URL + "/registry"}
 }
 
 // fixture returns testdata/seerr-package.json, Seerr's package.json at

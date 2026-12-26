@@ -10,7 +10,8 @@
 //
 // It reads, in DIR, the repository's root by default, the Containerfile's
 // ARG SEERR_COMMIT, and fetches Seerr's package.json at that commit from
-// GitHub. Its packageManager names the pnpm release Seerr builds with,
+// GitHub, whose API, with GITHUB_TOKEN, answers for a raw file service
+// that is down. Its packageManager names the pnpm release Seerr builds with,
 // pnpm@X.Y.Z, which the npm registry is asked for: its dist.integrity,
 // the sha512 of the tarball, in hex, and that release's version go into
 // the Containerfile's ARG PNPM_VERSION and ARG PNPM_SHA512, which must be
@@ -56,20 +57,17 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/divbast/seerr-oci-image/internal/seerrsrc"
 )
 
 const name = "divbast-pins"
 
-// sources are where the command reads upstream from: the raw files of
-// Seerr's repository, by commit, and the npm registry.
+// sources are where the command reads upstream from: Seerr's repository,
+// by commit, and the npm registry.
 type sources struct {
-	raw, registry string
-}
-
-// upstream is where the command reads from outside its tests.
-var upstream = sources{
-	raw:      "https://raw.githubusercontent.com/seerr-team/seerr",
-	registry: "https://registry.npmjs.org",
+	seerr    seerrsrc.Repository
+	registry string
 }
 
 var (
@@ -85,7 +83,7 @@ var errStatus = errors.New("unexpected status")
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], upstream, os.Stdout, os.Stderr)
+	code := run(ctx, os.Args[1:], sources{seerr: seerrsrc.GitHub(), registry: "https://registry.npmjs.org"}, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
@@ -193,7 +191,11 @@ func pin(ctx context.Context, client *http.Client, src sources, containerfile []
 		PackageManager string            `json:"packageManager"`
 		Engines        map[string]string `json:"engines"`
 	}
-	if err := getJSON(ctx, client, src.raw+"/"+commit+"/package.json", &pkg); err != nil {
+	text, err := src.seerr.File(ctx, commit, "package.json")
+	if err == nil {
+		err = json.Unmarshal(text, &pkg)
+	}
+	if err != nil {
 		return nil, nil, fmt.Errorf("package.json at %s: %w", commit, err)
 	}
 	pm := pnpmPM.FindStringSubmatch(pkg.PackageManager)
@@ -209,7 +211,7 @@ func pin(ctx context.Context, client *http.Client, src sources, containerfile []
 			Tarball   string `json:"tarball"`
 		} `json:"dist"`
 	}
-	if err := getJSON(ctx, client, src.registry+"/pnpm/"+version, &release); err != nil {
+	if err = getJSON(ctx, client, src.registry+"/pnpm/"+version, &release); err != nil {
 		return nil, nil, fmt.Errorf("pnpm %s on the registry: %w", version, err)
 	}
 	if release.Version != version {
@@ -274,7 +276,7 @@ func getJSON(ctx context.Context, client *http.Client, url string, v any) error 
 		}
 		last = err
 		if errors.Is(err, errStatus) {
-			break // GitHub and the registry answer the same again
+			break // the registry answers the same again
 		}
 	}
 	return last

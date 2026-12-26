@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/divbast/seerr-oci-image/internal/seerrsrc"
 )
 
 // npmrcSafe are the keys of Seerr's .npmrc that are let through as they
@@ -90,7 +92,7 @@ func TestNpmrc(t *testing.T) {
 	t.Parallel()
 
 	text, err := upstreamFile(t, ".npmrc")
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, seerrsrc.ErrNotFound) {
 		return
 	}
 
