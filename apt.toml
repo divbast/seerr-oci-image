@@ -15,7 +15,7 @@
 [index]
 url = "https://dhi.io/deb/debian/main"
 suite = "trixie"
-date = "20261225000000"
+date = "20261226000000"
 
 # What node-gyp builds the native modules with, and the SQLite sqlite3
 # builds against. nodejs-22-dev holds the headers of the image's own Node:
