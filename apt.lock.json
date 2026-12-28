@@ -3,12 +3,12 @@
   "stages": {
     "runtimelibs": {
       "amd64": [
-        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi10", "sha256": "11c903bd5a1980196dad3ea4ee7b3d739eaf424531825fe30aea0536c2723fda"}
+        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi11", "sha256": "2d5984bf2d45553f835b14412e007e810f3a1a541ae54eda9d080f387cd3afe2"}
       ],
       "arm64": [
-        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi10", "sha256": "dda62f62629e4865b33acd449ea0f5f5b46872b975a7d3f6e52aac0f2087de78"}
+        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi11", "sha256": "08a9d9bf4262c797b3aacbd009f28c74a2d2d647667fb7e90c5785c66bfac8ab"}
       ],
-      "inputs": "sha256:361876ca82868ed694f01b24848bd18fc8bce9362ee99701ba562ea892159f00"
+      "inputs": "sha256:a2643fc2dcb3d5832868d005b257166a7e6bb7e34f2593a29eb8f38cb152df76"
     },
     "toolchain": {
       "amd64": [
@@ -54,7 +54,8 @@
         {"package": "libquadmath0=14.2.0-19+deb13u0+dhi9", "sha256": "0cd510fbe5287b50385c3f0158db406136426b49a753f2cf4c511ef92b908fdf"},
         {"package": "libreadline8t64=8.2-6+deb13u0+dhi2", "sha256": "65d5392431ac4d8d76197316154faa2fe7552ea5553b4fbee1a25022bfd9556f"},
         {"package": "libsframe1=2.44-3+deb13u0+dhi10", "sha256": "e07fca5211a1dcf9018b4586615df8d81c39a8d144bb50fbb0dee24f5e9db87b"},
-        {"package": "libsqlite3-dev=3.46.1-7+deb13u2+dhi10", "sha256": "483a7cd1478be5ede3cbefd85aaab238368d1b6df27675b76299924348c260c4"},
+        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi11", "sha256": "2d5984bf2d45553f835b14412e007e810f3a1a541ae54eda9d080f387cd3afe2"},
+        {"package": "libsqlite3-dev=3.46.1-7+deb13u2+dhi11", "sha256": "e53217f00539a2f2d33b26a22b7f970cd72304f178274953091ffc229225b05a"},
         {"package": "libstdc++-14-dev=14.2.0-19+deb13u0+dhi9", "sha256": "71c3c7c42f08be278d26ed9c607fce93f03d89805627e2c6f13257825550fe39"},
         {"package": "libtsan2=14.2.0-19+deb13u0+dhi9", "sha256": "bd82bcdfddf155c858fcaaa38ec9b3a77b7dcbf655531bd3fba6219ff3352a12"},
         {"package": "libubsan1=14.2.0-19+deb13u0+dhi9", "sha256": "211ef90238c2b82e3362b10ffd70926bb0f65758fc78719dff89285239554cc6"},
@@ -115,7 +116,8 @@
         {"package": "libpython3.13-stdlib=3.13.5-2+deb13u4+dhi0", "sha256": "ed6403a914bf3d6bafdce6e448a094890a6de899aafe95f63041a26e91144b71"},
         {"package": "libreadline8t64=8.2-6+deb13u0+dhi2", "sha256": "6db01b858d868046b7c5eeb218b9479aac37ab03f52a949800b87cb63d6f2da4"},
         {"package": "libsframe1=2.44-3+deb13u0+dhi10", "sha256": "c3e3ae821d63ef09ca69d84cc37c92eb5a0c0b42c50bc6c15711fb6035838923"},
-        {"package": "libsqlite3-dev=3.46.1-7+deb13u2+dhi10", "sha256": "b210739bc0f71ca7d73523ab39150e463318065061fe5249f158338084cbc6bb"},
+        {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi11", "sha256": "08a9d9bf4262c797b3aacbd009f28c74a2d2d647667fb7e90c5785c66bfac8ab"},
+        {"package": "libsqlite3-dev=3.46.1-7+deb13u2+dhi11", "sha256": "acdbb266f0da2cbfdd775835641b832498a8dba5876c60d71cd7a87e689ca42b"},
         {"package": "libstdc++-14-dev=14.2.0-19+deb13u0+dhi9", "sha256": "cba0b05e9ccfbcbf67528d6b513198c64c1889275d99603b9da96c24667d07d6"},
         {"package": "libtsan2=14.2.0-19+deb13u0+dhi9", "sha256": "88008e780d2cbb54529c5f6906ae9183efaa5b5100790d8a9ee029027c72bf87"},
         {"package": "libubsan1=14.2.0-19+deb13u0+dhi9", "sha256": "1cb4321bcf28f81b5c6a1a6a04819bf91f4c7f315c7644433ed7001b6a393528"},
@@ -134,7 +136,7 @@
         {"package": "rpcsvc-proto=1.4.3-1+deb13u0+dhi1", "sha256": "a9d9fe0b7f701184deef923a1bd5f975671f35c552f08fb973df631b040a87f2"},
         {"package": "tzdata=2026f-0+deb13u1+dhi0", "sha256": "d9f347e63ff2350334d067f8f2411882b67ffce789b9ddf7e188bb2a60c338a2"}
       ],
-      "inputs": "sha256:d4d40f68a6c0895747ab53d24f994b062b6b0cad386350248556b166a6b6bc3a"
+      "inputs": "sha256:e7e9dbe356df01810767f60bda4541cc1df6454a4ab73887dfdfde204dc4d372"
     }
   }
 }
