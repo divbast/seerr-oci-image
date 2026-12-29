@@ -280,7 +280,7 @@ RUN --network=none COMMIT_TAG="${SEERR_COMMIT}" node /opt/pnpm/bin/pnpm.cjs buil
 #     build directory only the module is kept, and what node-gyp writes
 #     of node-addon-api outside it, under the package, is deleted.
 FROM build AS native
-COPY --from=ghcr.io/divbast/libvips:seerr@sha256:0ce76f95fc64541481d285ee6a4a089c18082141d897478115ad77ad78c8daa9 / /opt/libvips/
+COPY --from=ghcr.io/divbast/libvips:seerr@sha256:dc58ec3b4acf1770e60c2e394c606d2bba2e92a0e7514e55b32bf1d47d8231f1 / /opt/libvips/
 COPY build/check-libvips-version.sh /usr/local/bin/check-libvips-version
 COPY build/check-native.sh /usr/local/bin/check-native
 COPY build/check-sharp-links.sh /usr/local/bin/check-sharp-links
