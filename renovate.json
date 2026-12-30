@@ -50,23 +50,24 @@
       "allowedVersions": "<19"
     },
     {
-      "description": "The test module builds on divbast/ci's harness from .ci, so a new release of ci can need a newer Go or modules of its own there. The pull request that moves ci's pins runs go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its new commit into .ci, then go -C test mod tidy, which writes them to test/go.mod and test/go.sum, both of which ci's Renovate allows.",
+      "description": "The test module builds on divbast/ci's harness from .ci, so a new release of ci can need a newer Go or modules of its own there. The root module imports ci's package supervise from .ci too, and its go line can be no older than ci's. So the pull request that moves ci's pins runs go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its new commit into .ci, then go mod tidy, which writes that to go.mod, then go -C test mod tidy, last, which writes test/go.mod and test/go.sum. ci's Renovate allows all three commands.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["divbast/ci"],
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C test mod tidy"],
-        "fileFilters": ["test/go.mod", "test/go.sum"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go mod tidy", "go -C test mod tidy"],
+        "fileFilters": ["go.mod", "go.sum", "test/go.mod", "test/go.sum"],
         "executionMode": "branch",
         "installTools": { "golang": {} }
       }
     },
     {
-      "description": "The test module follows the root module: after a Go update of the root module, go run ./cmd/divbast-ci-checkout puts divbast/ci into .ci, which the test module replaces divbast/ci with, then go -C test mod tidy raises the go line, and each module both modules require, to at least the root's, as the test module reads the root's go.mod through its replace of ../, so just lint's go mod tidy -diff passes in both modules. ci's Renovate allows both, and the pull request commits test/go.mod and test/go.sum with the update.",
+      "description": "The root module imports divbast/ci's package supervise from .ci, which Renovate's clone lacks, and the test module follows the root module. So after an update to the root go.mod, today a new Go minor on its go line, go run ./cmd/divbast-ci-checkout puts divbast/ci at its pinned commit into .ci, go mod tidy leaves go.mod and go.sum as just go-lint wants them, and go -C test mod tidy, last, raises the go line, and each module both modules require, to at least the root's in the test module, which reads the root's go.mod through its replace of ../. ci's Renovate allows all three, and the pull request commits what they write. A major is left out: the code still imports the old major's path, so go mod tidy would undo the update, and a person makes it. go.sum is empty, so Renovate runs no go get or go mod tidy of its own, which would fail without .ci; if a module ever fills it, a rule must set skipArtifactsUpdate, as divbast/ci's README says.",
       "matchManagers": ["gomod"],
       "matchFileNames": ["go.mod"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C test mod tidy"],
-        "fileFilters": ["test/go.mod", "test/go.sum"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go mod tidy", "go -C test mod tidy"],
+        "fileFilters": ["go.mod", "go.sum", "test/go.mod", "test/go.sum"],
         "executionMode": "branch",
         "installTools": { "golang": {} }
       }

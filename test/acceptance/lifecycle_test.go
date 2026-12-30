@@ -14,15 +14,15 @@ import (
 	"time"
 
 	"github.com/divbast/ci/harness"
-	"github.com/divbast/seerr-oci-image/internal/supervise"
+	"github.com/divbast/seerr-oci-image/internal/program"
 )
 
 // stops is how many times TestDockerStop stops Seerr and starts it again.
 const stops = 20
 
-// notStopped is what PID 1 logs when Node has not ended supervise.StopBound
+// notStopped is what PID 1 logs when Node has not ended program.StopBound
 // after the SIGTERM, and it kills it: the container then exits 137.
-var notStopped = fmt.Sprintf("divbast-seerr: seerr did not stop within %s", supervise.StopBound)
+var notStopped = fmt.Sprintf("divbast-seerr: seerr did not stop within %s", program.StopBound)
 
 // dbCheckCode is Node that opens Seerr's database read-only, through the
 // image's sqlite3, beside Seerr's own connection, and prints, as JSON,
@@ -61,7 +61,7 @@ func checkDB(tb testing.TB, s *seerr) dbState {
 // TestDockerStop stops a healthy, set-up Seerr as a user does, with
 // <engine> stop, stops times over, on one /config: each time the container
 // exits 0, which PID 1 gives only when Node ended on the SIGTERM it passed
-// on, before supervise.StopBound, past which it kills Node, logs
+// on, before program.StopBound, past which it kills Node, logs
 // notStopped and exits 137; and the next start, in the same container,
 // is healthy again, its database passing SQLite's integrity check with
 // both its users still in it. Node ends on the SIGTERM PID 1 passes on at

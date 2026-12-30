@@ -402,7 +402,7 @@ const stopWithin = 30 * time.Second
 // 10 s, and returns how long that took on this host's clock, until the
 // engine had it exited, and the container's exit status. The time is the
 // engine's as much as the image's: it is logged, and bounded by stopWithin
-// against a hang, never held to supervise.StopBound.
+// against a hang, never held to program.StopBound.
 func stop(tb testing.TB, e harness.Engine, c *harness.Container) (took time.Duration, code int) {
 	tb.Helper()
 	start := time.Now()

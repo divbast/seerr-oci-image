@@ -565,10 +565,11 @@ gh variable set SEERR_AUTOMERGE --body disabled
   `ENGINE=docker IMAGE=localhost/seerr:dev mise exec -- go -C test test
   -run TestDockerStop ./acceptance/`.
 - The Go code is two modules. The root module is the image's own code,
-  and needs nothing from divbast/ci, so Renovate updates it in a clone
-  that has no `.ci`. `test` is the acceptance suite and `test/upstream`:
-  it imports divbast/ci's harness from `.ci` and the root module from
-  `..`. After each Go update of the root module, Renovate runs
+  whose command, `divbast-seerr`, imports one package of divbast/ci's,
+  `supervise`, from `.ci`, so that command builds only after `just setup`.
+  `test` is the acceptance suite and `test/upstream`: it imports
+  divbast/ci's harness from `.ci` and the root module from `..`. After
+  each Go update of the root module, Renovate runs `go mod tidy`, then
   `go -C test mod tidy`, which brings `test` up to the root's versions.
 - `just lint` runs every lint gate: the Go code of both modules and its
   tests, `test/upstream` among them, ShellCheck and shfmt, hadolint and
