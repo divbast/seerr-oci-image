@@ -417,7 +417,8 @@ pins where an update must show: RED before the change, GREEN after.
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is
   **BSD-2-Clause**; Seerr keeps its MIT licence. The image's licences
-  label lists what it ships: this repository's, Seerr's, every npm
-  package's that names an SPDX licence, and the carrier's components'.
+  label lists what it ships: this repository's, divbast/ci's
+  `supervise`'s, Seerr's, every npm package's that names an SPDX licence,
+  and the carrier's components'.
   Which file carries which licence is left to REUSE and each package's
   own files, never a table

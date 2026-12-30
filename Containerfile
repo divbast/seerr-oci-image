@@ -618,9 +618,9 @@ ENV NODE_ENV=production \
 
 # The licences of what the image ships beyond its base, as each states
 # them by SPDX id: this repository's and divbast-seerr's, with the Go
-# standard library it is built from; Seerr's; each npm package's
-# package.json under /app/node_modules; and the libvips carrier's SBOM
-# components. One whose entry names no SPDX licence is left out, as is
+# standard library and divbast/ci's supervise (BSD-2-Clause) it is built
+# from; Seerr's; each npm package's package.json under /app/node_modules;
+# and the libvips carrier's SBOM components. One whose entry names no SPDX licence is left out, as is
 # libsqlite3-0, whose copyright file names none; its entry in
 # /var/lib/dpkg/status.d is what the scanners read. Which file carries
 # which licence is in each package's own files, and in
