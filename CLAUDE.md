@@ -287,7 +287,8 @@ tests it on top of main and merges it, while `SEERR_AUTOMERGE` is
   in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
   copy of ci's, which `go-lint` checks;
 - the probe stage's DHI Go image, `mise.toml`, the workflows' ci pin,
-  whose PR runs `go -C test mod tidy` too (below, "Two Go modules");
+  whose PR runs `go mod tidy` and `go -C test mod tidy` too (below, "Two
+  Go modules");
 - the suite's PostgreSQL, `test/acceptance/testdata/images.Dockerfile`,
   held below 19, the major Seerr's `compose.postgres.yaml` runs at the
   pinned release: lift it when a stable Seerr moves that file.
@@ -354,7 +355,8 @@ pins where an update must show: RED before the change, GREEN after.
   every workflow pins: the reusable workflows, the recipes the justfile
   imports, the Go tools in `.ci/bin/` (`divbast-verify-images`,
   `divbast-scan`, `divbast-testcount` and the rest), the acceptance
-  `harness` and the `contract` suite, and `go/golangci.yml`
+  `harness` and the `contract` suite, `go/golangci.yml`, and the package
+  `supervise`, which PID 1 is built with
 - **divbast/native-tools**, the libvips carrier
 - **divbast/renovate-config**, the presets `renovate.json` extends, beside
   this repository's own managers and rules
@@ -388,18 +390,24 @@ pins where an update must show: RED before the change, GREEN after.
 - All linter gates are enforced as errors. Any suppression needs a
   justification beside it
 - **Go is modern and idiomatic**, under ci's `go/golangci.yml`, on the
-  standard library alone. A check inside a Containerfile stage stays
+  standard library, and, in the image's own command, ci's `supervise`,
+  which itself imports nothing else. A check inside a Containerfile stage stays
   bash, under ShellCheck `enable=all`, shfmt and `set -euo pipefail`,
   with a Go test that runs it against fixtures
 - **Two Go modules.** The root module is the image's own code, `build`,
-  `cmd/divbast-pins` and `cmd/divbast-ci-checkout`, and **never imports
-  divbast/ci**, so Renovate, whose clone has no `.ci`, can update it.
+  `cmd/divbast-pins` and `cmd/divbast-ci-checkout`. It imports **one
+  package of divbast/ci's, `supervise`**, in `internal/program`, and
+  replaces divbast/ci with `./.ci`; the Containerfile copies ci's `go.mod`
+  and `supervise/` there, and nothing else of ci, so any other package of
+  ci's fails the build. `cmd/divbast-ci-checkout` **never imports
+  divbast/ci**: Renovate, whose clone has no `.ci`, runs it to get one.
   `test/go.mod` is everything under `test/`: it replaces divbast/ci with
-  `../.ci` and the root module with `../`, whose `internal/supervise` the
-  suite imports. Code that imports divbast/ci goes under `test/`.
-  `renovate.json` lists `test/go.mod` in `ignorePaths` (the presets' list
-  restated), and after each Go update of the root module, and each move of
-  ci's pin, runs `go run ./cmd/divbast-ci-checkout` then
+  `../.ci` and the root module with `../`, whose `internal/program` the
+  suite imports. All other code that imports divbast/ci goes under
+  `test/`. `renovate.json` lists `test/go.mod` in `ignorePaths` (the
+  presets' list restated), and after each Go update of the root module,
+  but a major, and each move of ci's pin, runs
+  `go run ./cmd/divbast-ci-checkout`, then `go mod tidy` and, last,
   `go -C test mod tidy`. ci's `go-lint`, `go-test` and `acceptance` cover
   both modules
 - A test that has never failed proves nothing: when adding one, break what

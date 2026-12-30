@@ -59,7 +59,7 @@ import (
 	"time"
 
 	"github.com/divbast/seerr-oci-image/internal/probe"
-	"github.com/divbast/seerr-oci-image/internal/supervise"
+	"github.com/divbast/seerr-oci-image/internal/program"
 )
 
 // version is set at build time, with -ldflags "-X main.version=…": the
@@ -130,7 +130,7 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		s, ctx := catchStops()
-		os.Exit(s.exit(serve(ctx, configDir, mountedHere, os.Environ(), s.running(runIn), os.Stderr)))
+		os.Exit(s.exit(serve(ctx, configDir, mountedHere, os.Environ(), s.running(program.Run), os.Stderr)))
 	case "health":
 		os.Exit(health(context.Background(), os.Stderr))
 	case "version":
@@ -145,16 +145,8 @@ func usage() {
 	os.Exit(2)
 }
 
-// runFunc runs Node in dir until it ends, as runIn does.
+// runFunc runs Node in dir until it ends, as program.Run does.
 type runFunc func(ctx context.Context, dir string, argv, env []string) (int, error)
-
-// runIn is supervise.Run, in dir.
-func runIn(ctx context.Context, dir string, argv, env []string) (int, error) {
-	if err := os.Chdir(dir); err != nil {
-		return 1, err
-	}
-	return supervise.Run(ctx, argv, env)
-}
 
 // serve prepares dir for Seerr and runs Seerr's server through run, in
 // appDir, with environ less what the image fixes, and plus it, unless ctx

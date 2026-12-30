@@ -557,17 +557,25 @@ RUN --network=none files=$(find /out ! -type d -printf '%P\n'); \
     echo "runtime: sharp with libvips ${vips}, PNG to WebP, bcrypt, and sqlite3 with SQLite ${sqlite%%-*}, each in the runtime's Node"
 
 # The image's own command: PID 1 around Seerr's Node, and the
-# HEALTHCHECK's probe. Static, on the standard library alone, from Docker
-# Hardened Images' Go, by digest. It carries Seerr's version. Only the
-# binary, and /config, empty, leave this stage.
+# HEALTHCHECK's probe. Static, on the standard library and divbast/ci's
+# supervise, from Docker Hardened Images' Go, by digest. It carries Seerr's
+# version. Only the binary, and /config, empty, leave this stage.
 FROM dhi.io/golang:1.27.5-debian13-dev@sha256:6d6c36cd73b3d39f751174fc4bb75884085d6c69ab8d2f07be4ec571baa4c3eb AS probe
 ARG SEERR_VERSION
 WORKDIR /src
-# The root module needs nothing from divbast/ci: the acceptance suite,
-# which does, is the test module's, which the build never reads
+# The root module takes one package from divbast/ci, supervise, which
+# starts and reaps PID 1's children: go.mod replaces divbast/ci with .ci,
+# so the build needs ci's go.mod and that package there, and nothing else
+# of ci. The acceptance suite is the test module's, which the build never
+# reads
 COPY go.mod ./
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci go.mod .ci/go.mod
+# hadolint ignore=DL3022
+COPY --from=divbast-ci supervise/ .ci/supervise/
 COPY cmd/divbast-seerr/ cmd/divbast-seerr/
-COPY internal/supervise/ internal/supervise/
+COPY internal/program/ internal/program/
 COPY internal/probe/ internal/probe/
 RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
     go build -trimpath -ldflags="-s -w -X main.version=${SEERR_VERSION}" -o /out/divbast-seerr ./cmd/divbast-seerr \
