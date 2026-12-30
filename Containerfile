@@ -26,7 +26,7 @@ ARG PNPM_SHA512=01ff8ae71b4419903b65c60fb2dc9d34cf8bb6e06d03bde112ef38f7a34d6904
 # build/containerfile_test.go fails if they differ. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/node:22.24.0-debian13@sha256:2ac174d23a1a3a804c2f1dd82ef87a291259f4162a584346d2c436f73960c05f
+ARG RUNTIME_IMAGE=dhi.io/node:22.24.0-debian13@sha256:79529c90a85be4f1804a6d80e5d5651410c0c1f834d3b2899e4deb57975690d3
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -53,7 +53,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # sha256, which the registry does not give. The image has no gzip, so
 # python3 unpacks it. Seerr's own scripts run pnpm by name, so
 # /usr/local/bin/pnpm links to it, which its first line runs with node.
-FROM dhi.io/node:22.24.0-debian13-dev@sha256:cba6e9feef00c7eec0574365f7bf53a017ea5d57c8ea8238e869cbf11460b6ec AS toolchain
+FROM dhi.io/node:22.24.0-debian13-dev@sha256:a5dcb1abc7cca6d933cc735821508511ff69d662833b73aba1d4744f32a7187e AS toolchain
 ARG PNPM_VERSION
 ARG PNPM_SHA512
 ARG TARGETARCH
