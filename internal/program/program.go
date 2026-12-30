@@ -21,20 +21,18 @@ import (
 )
 
 // StopBound is how long Node has to end after the SIGTERM before PID 1
-// kills it: under the engine's default stop timeout of 10 s, since the
-// engine's own SIGKILL would leave PID 1 nothing to say. Node exits on
-// SIGTERM at once, with no shutdown of its own: over the acceptance
+// kills it: under the engine's default stop timeout of 10 s. Node exits
+// on SIGTERM at once, with no shutdown of its own: over the acceptance
 // suite's 20 stops a run, on arm64, PID 1 exited at most 0.4 s after the
 // stop under Docker, and 0.9 s under rootless Podman, with the suite's
 // other containers busy beside it. 5 s leaves room for a host five times
 // slower than that, and 5 s for the engine under its default.
 const StopBound = 5 * time.Second
 
-// Run runs argv, with env, in dir until it ends, and returns what
-// supervise.Run does. A stop that Node ends by exiting 143 or 130, or by
-// dying of SIGTERM or SIGINT, gives 0. Otherwise the code is Node's own,
-// as when Seerr fails to start, finds its port taken, or exits 0 after a
-// failed settings migration: it is never started again.
+// Run runs Seerr's Node in dir until it ends, with supervise.Run's
+// result. Node ends a stop on the signal itself, so 143 and 130 are clean.
+// Seerr also exits on its own, as when it fails to start or finds its port
+// taken, and with 0 after a failed settings migration.
 func Run(ctx context.Context, dir string, argv, env []string) (int, error) {
 	if err := os.Chdir(dir); err != nil {
 		return 1, err

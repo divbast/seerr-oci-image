@@ -289,6 +289,9 @@ tests it on top of main and merges it, while `SEERR_AUTOMERGE` is
 - the probe stage's DHI Go image, `mise.toml`, the workflows' ci pin,
   whose PR runs `go mod tidy` and `go -C test mod tidy` too (below, "Two
   Go modules");
+- the root `go.mod`, today a new Go minor on its `go` line. That PR runs
+  `go run ./cmd/divbast-ci-checkout`, then `go mod tidy` and
+  `go -C test mod tidy`; a major runs none of them, and a person makes it;
 - the suite's PostgreSQL, `test/acceptance/testdata/images.Dockerfile`,
   held below 19, the major Seerr's `compose.postgres.yaml` runs at the
   pinned release: lift it when a stable Seerr moves that file.
