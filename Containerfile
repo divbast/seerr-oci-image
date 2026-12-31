@@ -53,7 +53,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # sha256, which the registry does not give. The image has no gzip, so
 # python3 unpacks it. Seerr's own scripts run pnpm by name, so
 # /usr/local/bin/pnpm links to it, which its first line runs with node.
-FROM dhi.io/node:22.24.0-debian13-dev@sha256:a5dcb1abc7cca6d933cc735821508511ff69d662833b73aba1d4744f32a7187e AS toolchain
+FROM dhi.io/node:22.24.0-debian13-dev@sha256:bd7709fa5850d48c4d377bd7457eff52ce0395a42f828f4b6fb437d0e8fb9c65 AS toolchain
 ARG PNPM_VERSION
 ARG PNPM_SHA512
 ARG TARGETARCH
@@ -560,7 +560,7 @@ RUN --network=none files=$(find /out ! -type d -printf '%P\n'); \
 # HEALTHCHECK's probe. Static, on the standard library and divbast/ci's
 # supervise, from Docker Hardened Images' Go, by digest. It carries Seerr's
 # version. Only the binary, and /config, empty, leave this stage.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:6d6c36cd73b3d39f751174fc4bb75884085d6c69ab8d2f07be4ec571baa4c3eb AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:029af77882b878790548124838c9d1c039fd497263a2798f7cf3edfd772e2db3 AS probe
 ARG SEERR_VERSION
 WORKDIR /src
 # The root module takes one package from divbast/ci, supervise, which
