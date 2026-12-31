@@ -8,7 +8,7 @@
       "arm64": [
         {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi12", "sha256": "4d7199e26585519b41a8ca27f021ca120ce47e86ce5552b81713a60f310389a6"}
       ],
-      "inputs": "sha256:5c483e47a7fe5c0983a9eb778c0bea72dffc7b815643bb1b3b255908ae56ba7f"
+      "inputs": "sha256:10f24490cde29b1d060fed7e51d627dcd499b08c90e9ff50291268659baafeab"
     },
     "toolchain": {
       "amd64": [
@@ -58,7 +58,7 @@
         {"package": "libstdc++-14-dev=14.2.0-19+deb13u0+dhi9", "sha256": "71c3c7c42f08be278d26ed9c607fce93f03d89805627e2c6f13257825550fe39"},
         {"package": "libtsan2=14.2.0-19+deb13u0+dhi9", "sha256": "bd82bcdfddf155c858fcaaa38ec9b3a77b7dcbf655531bd3fba6219ff3352a12"},
         {"package": "libubsan1=14.2.0-19+deb13u0+dhi9", "sha256": "211ef90238c2b82e3362b10ffd70926bb0f65758fc78719dff89285239554cc6"},
-        {"package": "linux-libc-dev=6.12.122-1+deb13u0+dhi0", "sha256": "a12ed1973e9cd3564583279a18dfba84954caa5e152eac5cdb4dce1543b5649f"},
+        {"package": "linux-libc-dev=6.12.123-1+deb13u0+dhi0", "sha256": "0e2cb7d39b66c7bffc13ef45943cf03809d12293fd467ea059a734a53ffa9e61"},
         {"package": "make=4.4.1-2+deb13u0+dhi1", "sha256": "e8d472275c2bb38314c4e2eb18e82c0dbfdd57573a4a28bf3bcedf2137a5b8b0"},
         {"package": "media-types=13.0.0+deb13u0+dhi0", "sha256": "58ab2a95c7e1c66860a6cb304dac6c30813cd4f74552bb289d6bf3bf7bf6f084"},
         {"package": "netbase=6.5+deb13u0+dhi1", "sha256": "2162bef91ba1088ad167095222559eb59ea90f5465536e5082d66b39e6182163"},
@@ -119,7 +119,7 @@
         {"package": "libstdc++-14-dev=14.2.0-19+deb13u0+dhi9", "sha256": "cba0b05e9ccfbcbf67528d6b513198c64c1889275d99603b9da96c24667d07d6"},
         {"package": "libtsan2=14.2.0-19+deb13u0+dhi9", "sha256": "88008e780d2cbb54529c5f6906ae9183efaa5b5100790d8a9ee029027c72bf87"},
         {"package": "libubsan1=14.2.0-19+deb13u0+dhi9", "sha256": "1cb4321bcf28f81b5c6a1a6a04819bf91f4c7f315c7644433ed7001b6a393528"},
-        {"package": "linux-libc-dev=6.12.122-1+deb13u0+dhi0", "sha256": "a12ed1973e9cd3564583279a18dfba84954caa5e152eac5cdb4dce1543b5649f"},
+        {"package": "linux-libc-dev=6.12.123-1+deb13u0+dhi0", "sha256": "0e2cb7d39b66c7bffc13ef45943cf03809d12293fd467ea059a734a53ffa9e61"},
         {"package": "make=4.4.1-2+deb13u0+dhi1", "sha256": "ebf4dff5dedf0e77eecc26a5d98be15232f058f237fa0138d32134e47fc5cc36"},
         {"package": "media-types=13.0.0+deb13u0+dhi0", "sha256": "58ab2a95c7e1c66860a6cb304dac6c30813cd4f74552bb289d6bf3bf7bf6f084"},
         {"package": "netbase=6.5+deb13u0+dhi1", "sha256": "2162bef91ba1088ad167095222559eb59ea90f5465536e5082d66b39e6182163"},
@@ -134,7 +134,7 @@
         {"package": "rpcsvc-proto=1.4.3-1+deb13u0+dhi1", "sha256": "a9d9fe0b7f701184deef923a1bd5f975671f35c552f08fb973df631b040a87f2"},
         {"package": "tzdata=2026f-0+deb13u1+dhi0", "sha256": "d9f347e63ff2350334d067f8f2411882b67ffce789b9ddf7e188bb2a60c338a2"}
       ],
-      "inputs": "sha256:fa49205ab43dde31c3ee57b2469d825cb4c0c7216ee4d015237370916f7a6fdc"
+      "inputs": "sha256:7ae6472c156e8085c5d409c648b0809f4d4f4d5f6cec1193e87046722b4309c6"
     }
   }
 }

@@ -15,7 +15,7 @@
 [index]
 url = "https://dhi.io/deb/debian/main"
 suite = "trixie"
-date = "20261230000000"
+date = "20261231000000"
 
 # What node-gyp builds the native modules with, and the SQLite sqlite3
 # builds against. nodejs-22-dev holds the headers of the image's own Node:
@@ -24,7 +24,7 @@ date = "20261230000000"
 # and a new Node major needs only the name moved with the image.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:a5dcb1abc7cca6d933cc735821508511ff69d662833b73aba1d4744f32a7187e"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:bd7709fa5850d48c4d377bd7457eff52ce0395a42f828f4b6fb437d0e8fb9c65"
 kind = "install"
 match_installed = ["nodejs-22-dev:nodejs-22"]
 packages = [
@@ -45,7 +45,7 @@ packages = [
 # failures before and after and accepts no new one.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:a5dcb1abc7cca6d933cc735821508511ff69d662833b73aba1d4744f32a7187e"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:bd7709fa5850d48c4d377bd7457eff52ce0395a42f828f4b6fb437d0e8fb9c65"
 status_image = "dhi.io/node:22.24.0-debian13@sha256:79529c90a85be4f1804a6d80e5d5651410c0c1f834d3b2899e4deb57975690d3"
 kind = "download"
 allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl"]
