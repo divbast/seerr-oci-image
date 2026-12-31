@@ -24,12 +24,12 @@ date = "20261231000000"
 # and a new Node major needs only the name moved with the image.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:bd7709fa5850d48c4d377bd7457eff52ce0395a42f828f4b6fb437d0e8fb9c65"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:e970dd0d623aab45a76a41757a226d77eeb3c0578ffee8cc8a3354d4bb03f8b4"
 kind = "install"
 match_installed = ["nodejs-22-dev:nodejs-22"]
 packages = [
   "g++=4:14.2.0-1+deb13u0+dhi0",
-  "libsqlite3-dev=3.46.1-7+deb13u2+dhi12",
+  "libsqlite3-dev=3.46.1-7+deb13u2+dhi13",
   "make=4.4.1-2+deb13u0+dhi1",
   "pkgconf=1.8.1-4+deb13u0+dhi1",
   "python3=3.13.5-1+deb13u0+dhi0",
@@ -45,8 +45,8 @@ packages = [
 # failures before and after and accepts no new one.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/node:22.24.0-debian13-dev@sha256:bd7709fa5850d48c4d377bd7457eff52ce0395a42f828f4b6fb437d0e8fb9c65"
+image = "dhi.io/node:22.24.0-debian13-dev@sha256:e970dd0d623aab45a76a41757a226d77eeb3c0578ffee8cc8a3354d4bb03f8b4"
 status_image = "dhi.io/node:22.24.0-debian13@sha256:79529c90a85be4f1804a6d80e5d5651410c0c1f834d3b2899e4deb57975690d3"
 kind = "download"
 allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl"]
-packages = ["libsqlite3-0=3.46.1-7+deb13u2+dhi12"]
+packages = ["libsqlite3-0=3.46.1-7+deb13u2+dhi13"]
